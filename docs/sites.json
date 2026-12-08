@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "order": ["hub", "brain", "planner", "prices", "bigscreen"],
+  "sites": {
+    "hub": {
+      "name": "Screen family",
+      "short": "Home",
+      "home": "/screen-family/",
+      "title_url": null,
+      "status": "live",
+      "blurb": "Every site in the family, and where a title shows up across them."
+    },
+    "brain": {
+      "name": "TV & Movies Brain",
+      "short": "Brain",
+      "home": "/tv-and-movies-site/",
+      "title_url": "/tv-and-movies-site/search.html#title={title}",
+      "status": "live",
+      "blurb": "Your taste model: what to watch next, tonight's lineup and your ratings."
+    },
+    "planner": {
+      "name": "Stream planner",
+      "short": "Planner",
+      "home": "/stream-planner/",
+      "title_url": "/stream-planner/#title={title}",
+      "status": "live",
+      "blurb": "Which streaming service is worth paying for this month, by the picks it carries."
+    },
+    "prices": {
+      "name": "Film price watch",
+      "short": "Prices",
+      "home": "/film-price-watch/",
+      "title_url": "/film-price-watch/#title={title}",
+      "status": "planned",
+      "blurb": "Buy and rent prices of your top unseen films, and real price drops."
+    },
+    "bigscreen": {
+      "name": "Big screen",
+      "short": "Big screen",
+      "home": "/big-screen/",
+      "title_url": "/big-screen/#title={title}",
+      "status": "planned",
+      "blurb": "NYC repertory screenings of films the brain scores highly for you."
+    }
+  }
+}

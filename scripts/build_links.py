@@ -1,0 +1,212 @@
+"""Build docs/links.json, the screen family's title index.
+
+Reads each live member's published data and writes one entry per title that
+at least one member knows, keyed "kind:tmdbId", with a short label per site:
+
+    {"version": 1, "generated_at": "...",
+     "titles": {"movie:550": {"brain": "You loved it", "planner": "On Netflix"}}}
+
+Sources (paths or https URLs):
+  --brain    the brain site's data.json (titles with kind, tmdb_id, seen, status,
+             providers)
+  --planner  stream-planner's prices.json (the services in its scope); the
+             planner's label is which of those services streams an unseen title,
+             read from the brain's providers
+  --slice    SITE=SRC, repeatable: a member's own family-slice.json,
+             {"version": 1, "site": SITE, "titles": {key: label}}
+
+Fails loud (exit 1, nothing written) when any source is missing, empty or
+malformed: a partial index never passes as a complete one. Writes only when
+the titles changed, so a nightly run with nothing new makes no commit.
+
+    python scripts/build_links.py --brain URL --planner URL [--slice prices=URL]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "links.json"
+SITES = ROOT / "docs" / "sites.json"
+VERSION = 1
+KEY_RE = re.compile(r"^(movie|tv):[1-9][0-9]{0,9}$")
+MAX_LABEL = 24
+
+BRAIN_LABELS = {
+    "loved": "You loved it",
+    "liked": "You liked it",
+    "ok": "Seen",
+    "started": "Started",
+    "disliked": "You disliked it",
+    "hated": "You hated it",
+}
+UNSEEN_LABEL = "Not seen yet"
+
+
+class SourceError(Exception):
+    """A member's source is missing, empty or malformed."""
+
+
+def read_json(src: str):
+    try:
+        if src.startswith("https://") or src.startswith("http://"):
+            req = urllib.request.Request(src, headers={"User-Agent": "screen-family-build-links"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read().decode("utf-8"))
+        return json.loads(Path(src).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SourceError(f"could not read {src}: {e}") from e
+
+
+def key_of(t: dict) -> str:
+    key = f"{t.get('kind')}:{t.get('tmdb_id')}"
+    if not KEY_RE.match(key):
+        raise SourceError(f"bad title key {key!r}")
+    return key
+
+
+def brain_titles(data) -> list[dict]:
+    titles = data.get("titles") if isinstance(data, dict) else None
+    if not isinstance(titles, list) or not titles:
+        raise SourceError("brain data.json has no titles")
+    return titles
+
+
+def brain_slice(titles: list[dict]) -> dict[str, str]:
+    out = {}
+    for t in titles:
+        key = key_of(t)
+        if t.get("seen"):
+            status = t.get("status")
+            if status not in BRAIN_LABELS:
+                raise SourceError(f"{key}: seen with unknown status {status!r}")
+            out[key] = BRAIN_LABELS[status]
+        else:
+            out[key] = UNSEEN_LABEL
+    return out
+
+
+def planner_services(prices) -> list[tuple[str, set[str]]]:
+    """(name, every name the brain's providers may use for it), in prices.json order."""
+    services = prices.get("services") if isinstance(prices, dict) else None
+    if not isinstance(services, list) or not services:
+        raise SourceError("planner prices.json lists no services")
+    out = []
+    for s in services:
+        name = s.get("name") if isinstance(s, dict) else None
+        if not isinstance(name, str) or not name:
+            raise SourceError("planner prices.json has a service without a name")
+        aliases = s.get("aliases") or []
+        if not isinstance(aliases, list) or not all(isinstance(a, str) and a for a in aliases):
+            raise SourceError(f"planner prices.json: {name} has bad aliases")
+        out.append((name, {name, *aliases}))
+    return out
+
+
+def planner_label(providers, scope: list[tuple[str, set[str]]]) -> str | None:
+    have = set(providers or [])
+    on = [name for name, names in scope if names & have]
+    if not on:
+        return None
+    return f"On {on[0]}" + (f" +{len(on) - 1}" if len(on) > 1 else "")
+
+
+def planner_slice(titles: list[dict], scope: list[tuple[str, set[str]]]) -> dict[str, str]:
+    out = {}
+    for t in titles:
+        if t.get("seen"):
+            continue
+        label = planner_label(t.get("providers"), scope)
+        if label:
+            out[key_of(t)] = label
+    return out
+
+
+def member_slice(site: str, data) -> dict[str, str]:
+    if not isinstance(data, dict) or data.get("version") != VERSION or data.get("site") != site:
+        raise SourceError(f"{site}: slice is not a version-{VERSION} slice for {site!r}")
+    titles = data.get("titles")
+    if not isinstance(titles, dict) or not titles:
+        raise SourceError(f"{site}: slice has no titles")
+    for key, label in titles.items():
+        if not KEY_RE.match(key):
+            raise SourceError(f"{site}: bad title key {key!r}")
+        if not isinstance(label, str) or not label:
+            raise SourceError(f"{site}: {key} has no label")
+    return dict(titles)
+
+
+def merge(slices: dict[str, dict[str, str]], order: list[str]) -> dict[str, dict[str, str]]:
+    titles: dict[str, dict[str, str]] = {}
+    for site in order:
+        for key, label in slices.get(site, {}).items():
+            if len(label) > MAX_LABEL:
+                raise SourceError(f"{site}: label for {key} is over {MAX_LABEL} characters: {label!r}")
+            titles.setdefault(key, {})[site] = label
+    return {k: titles[k] for k in sorted(titles)}
+
+
+def build(brain_src: str, planner_src: str, slice_srcs: dict[str, str]) -> dict:
+    sites = json.loads(SITES.read_text(encoding="utf-8"))
+    order = sites["order"]
+    for site in slice_srcs:
+        if site not in sites["sites"] or site in ("hub", "brain", "planner"):
+            raise SourceError(f"--slice {site}: not a member that publishes its own slice")
+    titles = brain_titles(read_json(brain_src))
+    scope = planner_services(read_json(planner_src))
+    slices = {"brain": brain_slice(titles), "planner": planner_slice(titles, scope)}
+    for site, src in slice_srcs.items():
+        slices[site] = member_slice(site, read_json(src))
+    return {"version": VERSION, "titles": merge(slices, order)}
+
+
+def write_if_changed(index: dict, out: Path = OUT) -> bool:
+    if out.exists():
+        try:
+            old = json.loads(out.read_text(encoding="utf-8"))
+            if old.get("version") == index["version"] and old.get("titles") == index["titles"]:
+                return False
+        except ValueError:
+            pass
+    doc = {"version": index["version"],
+           "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+           "titles": index["titles"]}
+    out.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--brain", required=True)
+    ap.add_argument("--planner", required=True)
+    ap.add_argument("--slice", action="append", default=[], metavar="SITE=SRC")
+    args = ap.parse_args(argv)
+    slice_srcs = {}
+    for s in args.slice:
+        site, eq, src = s.partition("=")
+        if not eq or not site or not src:
+            print(f"--slice wants SITE=SRC, got {s!r}", file=sys.stderr)
+            return 2
+        slice_srcs[site] = src
+    try:
+        index = build(args.brain, args.planner, slice_srcs)
+    except SourceError as e:
+        print(f"build_links: {e}. Nothing written.", file=sys.stderr)
+        return 1
+    changed = write_if_changed(index)
+    counts = {}
+    for entry in index["titles"].values():
+        for site in entry:
+            counts[site] = counts.get(site, 0) + 1
+    print(f"links.json: {len(index['titles'])} titles {counts}; {'written' if changed else 'unchanged'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

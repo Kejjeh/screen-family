@@ -2,9 +2,32 @@
 
 The shared spine for the owner's TV and film sites: `family.js` and a `links.json` index keyed by TMDb id, so every site links to the same title in the others.
 
-**Status: plan only.** Nothing is built yet. The plan is in [PLAN.md](PLAN.md);
-its open questions get settled with the owner (`/grill-with-docs`) before any
-build session starts. Build order: 1 of 4: build first; the other sites depend on it.
+**Status: v1 built** (2026-12-08). The plan is in [PLAN.md](PLAN.md); the
+answers v1 took to its open questions are in [DECISIONS.md](DECISIONS.md).
+
+Site: <https://kejjeh.github.io/screen-family/> (Pages from `main` `/docs`).
+
+## What's here
+
+| File | What it is |
+|---|---|
+| `docs/family.js` | Canonical shared script: title keys, `#title=` links, Elsewhere badges, the family bar. Members copy it byte-identical. |
+| `docs/family.css` | Canonical shared look (`--fam-*` tokens, family bar, badges). Copied the same way. |
+| `docs/sites.json` | The site registry: names, homes, per-title URLs, live or planned. |
+| `docs/links.json` | Generated nightly by `scripts/build_links.py`. Never hand-edit. |
+| `docs/index.html` | The hub: every site, and a finder that shows where a title is across the family. |
+
+```bash
+npm test             # family.js (node --test, files found by pattern)
+python -m pytest     # build_links.py
+python scripts/build_links.py --brain <data.json path or URL> --planner <prices.json path or URL>
+```
+
+## Adding a site to the family
+
+1. Add it to `docs/sites.json` and to `SITES`/`ORDER` in `docs/family.js` (a test keeps them equal), status `planned`.
+2. Have the site publish `family-slice.json`: `{"version": 1, "site": "<key>", "titles": {"movie:550": "<label, max 24 chars>"}}`.
+3. Add `--slice <key>=<url>` to `build-links.yml`, flip the status to `live`, and copy the new `family.js` into every member.
 
 ## The family
 

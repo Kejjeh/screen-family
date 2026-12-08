@@ -1,0 +1,40 @@
+name: Build links.json
+
+# Nightly, after the brain's reconcile has published: rebuilds the family
+# index from each member's published data and commits it only when the titles
+# changed. build_links.py fails loud (and writes nothing) when a source is
+# missing or malformed, so a red run here means a member's export broke.
+
+on:
+  schedule:
+    - cron: '30 11 * * *'   # 11:30 UTC, after the brain's nightly reconcile
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-links
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Build
+        run: >
+          python scripts/build_links.py
+          --brain https://kejjeh.github.io/tv-and-movies-site/data.json
+          --planner https://kejjeh.github.io/stream-planner/prices.json
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- docs/links.json; then echo "links.json unchanged"; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add docs/links.json
+          git commit -m "Rebuild links.json [skip ci]"
+          git push

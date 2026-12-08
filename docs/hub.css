@@ -1,0 +1,15 @@
+.hub-sites { list-style: none; padding: 0; margin: 0 0 2.5rem; display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.hub-site h2 { margin: 0 0 0.35rem; font: 700 1.2rem/1.2 var(--fam-display); }
+.hub-site h2 a { color: var(--fam-text); text-decoration: none; }
+.hub-site h2 a:hover { color: var(--fam-accent); }
+.hub-site p { margin: 0; color: var(--fam-dim); font-size: 0.9rem; }
+.hub-site.planned { opacity: 0.6; }
+.hub-soon { display: inline-block; margin-top: 0.6rem; font-size: 0.75rem; color: var(--fam-dim); border: 1px solid var(--fam-border-strong); border-radius: 999px; padding: 0.05rem 0.55rem; }
+.hub-finder h2 { font: 700 1.15rem/1.2 var(--fam-display); margin: 0 0 0.5rem; }
+.hub-finder label { display: block; font-size: 0.8rem; margin-bottom: 0.3rem; }
+#finder {
+  width: 100%; max-width: 28rem; padding: 0.6rem 0.9rem; font: inherit; color: var(--fam-text);
+  background: var(--fam-surface); border: 1px solid var(--fam-border-strong); border-radius: 10px;
+}
+#finder:focus { outline: 2px solid var(--fam-accent); outline-offset: 1px; }
+.hub-results { list-style: none; padding: 0; margin: 0.9rem 0 0; display: grid; gap: 0.6rem; max-width: 40rem; }

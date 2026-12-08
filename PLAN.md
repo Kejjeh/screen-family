@@ -1,7 +1,7 @@
 # screen-family: plan
 
-Status: **plan only, no code yet.** Grill this plan with the owner
-(`/grill-with-docs`) before any build session starts.
+Status: **v1 built (2026-12-08).** The open questions below were answered
+with defaults the owner can override; see [DECISIONS.md](DECISIONS.md).
 
 ## Goal
 

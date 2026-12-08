@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: pip install pytest
+      - name: Python tests (build_links)
+        run: python -m pytest
+      - name: JS tests (family.js, discovered by filename)
+        run: npm test
+      - name: links.json parses and is version 1
+        run: python -c "import json,sys; d=json.load(open('docs/links.json')); sys.exit(0 if d.get('version')==1 and d.get('titles') else 'links.json is empty or not version 1')"
