@@ -1,0 +1,147 @@
+/* hub-core.js: the hub's decisions, kept pure (no DOM, no fetch) so
+ * tests/js/hub-core.test.js can drive them directly. hub.js is the glue.
+ *
+ * Scores come from the brain's own scorer (loaded from the brain site by the
+ * page); nothing here scores a title itself.
+ *
+ * Exposed as the global `HubCore` and as a CommonJS export.
+ */
+(function (global) {
+  "use strict";
+
+  const CONSTS = {
+    TONIGHT_N: 5,        // picks shown in "Tonight on your services"
+    NUDGE_TOP: 20,       // "of your top 20 unseen picks, N aren't on your services"
+    RADAR_BACK_DAYS: 14, // radar items this recent still show
+    RADAR_N: 4,
+  };
+
+  const SEEN_LABELS = {
+    loved: "You loved it", liked: "You liked it", ok: "Seen", started: "Started",
+    disliked: "You disliked it", hated: "You hated it",
+  };
+
+  function statusLabel(t) {
+    if (!t) return "";
+    if (!t.seen) return "Not seen yet";
+    return SEEN_LABELS[t.status] || "Seen";
+  }
+
+  // IMDb, TMDb and TMDb's where-to-watch page (JustWatch data) for a title.
+  function externalLinks(t) {
+    if (!t || (t.kind !== "movie" && t.kind !== "tv") || !Number.isInteger(t.tmdb_id) || t.tmdb_id <= 0) return [];
+    const base = `https://www.themoviedb.org/${t.kind}/${t.tmdb_id}`;
+    const out = [{ label: "Where to watch", href: `${base}/watch?locale=US` }];
+    if (typeof t.imdb_id === "string" && /^tt[0-9]{5,10}$/.test(t.imdb_id)) {
+      out.push({ label: "IMDb", href: `https://www.imdb.com/title/${t.imdb_id}/` });
+    }
+    out.push({ label: "TMDb", href: base });
+    return out;
+  }
+
+  // The planner's services as {name, match, mine}; `match` adds the aliases
+  // the brain's provider data uses. [] when prices.json is unusable.
+  function servicesFromPrices(prices) {
+    const list = prices && Array.isArray(prices.services) ? prices.services : [];
+    return list.filter(s => s && typeof s.name === "string" && s.name)
+      .map(s => ({ name: s.name, match: [s.name].concat(Array.isArray(s.aliases) ? s.aliases : []), mine: s.mine === true }));
+  }
+
+  // The services you pay for: the family setting when set, else the
+  // planner's `mine` flags. {names, match, source: "family" | "planner"}.
+  function effectiveServices(saved, services) {
+    if (saved && Array.isArray(saved.names) && Array.isArray(saved.match)) {
+      return { names: saved.names.slice(), match: saved.match.slice(), source: "family" };
+    }
+    const mine = services.filter(s => s.mine);
+    return { names: mine.map(s => s.name), match: mine.flatMap(s => s.match), source: "planner" };
+  }
+
+  // Which of your services (by label name) carry a title.
+  function servicesOn(t, mine, services) {
+    const have = new Set((t && t.providers) || []);
+    return mine.names.filter(n => {
+      const svc = services.find(s => s.name === n);
+      const names = svc ? svc.match : [n];
+      return names.some(x => have.has(x));
+    });
+  }
+
+  function byScore(a, b) {
+    return b.score - a.score || String(a.title.name).localeCompare(String(b.title.name));
+  }
+
+  // Your best unseen picks that stream on a service you pay for, best first.
+  // scored: [{title, score}] for unseen titles.
+  function tonightPicks(scored, mine, services, n) {
+    return scored
+      .map(x => ({ title: x.title, score: x.score, on: servicesOn(x.title, mine, services) }))
+      .filter(x => x.on.length > 0)
+      .sort(byScore)
+      .slice(0, n || CONSTS.TONIGHT_N);
+  }
+
+  // Of your top N unseen picks, how many stream on none of your services,
+  // and which other planner service carries the most of those.
+  function servicesNudge(scored, mine, services, topN) {
+    const top = scored.slice().sort(byScore).slice(0, topN || CONSTS.NUDGE_TOP);
+    const missing = top.filter(x => servicesOn(x.title, mine, services).length === 0);
+    const counts = new Map();
+    for (const x of missing) {
+      const have = new Set(x.title.providers || []);
+      for (const s of services) {
+        if (mine.names.includes(s.name)) continue;
+        if (s.match.some(m => have.has(m))) counts.set(s.name, (counts.get(s.name) || 0) + 1);
+      }
+    }
+    let best = null;
+    for (const s of services) {
+      const c = counts.get(s.name) || 0;
+      if (c > 0 && (!best || c > best.count)) best = { name: s.name, count: c };
+    }
+    return { total: top.length, missing: missing.length, best };
+  }
+
+  // Age of each family source: rows [{name, at, maxDays}] ->
+  // [{name, at, days, stale, missing}]. `at` is an ISO date or time.
+  function freshness(now, rows) {
+    return rows.map(r => {
+      const at = r.at ? new Date(r.at) : null;
+      if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true };
+      const days = Math.max(0, Math.floor((now - at) / 864e5));
+      return { name: r.name, at, days, stale: days > r.maxDays, missing: false };
+    });
+  }
+
+  // "today", "yesterday", "3 days ago".
+  function ageLabel(days) {
+    if (days === null) return "unknown";
+    if (days === 0) return "today";
+    if (days === 1) return "yesterday";
+    return `${days} days ago`;
+  }
+
+  // The brain's radar items from RADAR_BACK_DAYS ago onward, soonest first.
+  // `today` is "YYYY-MM-DD" in local time.
+  function upcoming(radar, today, n) {
+    const items = radar && Array.isArray(radar.items) ? radar.items : [];
+    const from = new Date(`${today}T00:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - CONSTS.RADAR_BACK_DAYS);
+    const cut = from.toISOString().slice(0, 10);
+    return items.filter(x => x && typeof x.date === "string" && x.date >= cut && typeof x.name === "string")
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, n || CONSTS.RADAR_N);
+  }
+
+  function localDay(d) {
+    const p = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  const API = {
+    CONSTS, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
+    tonightPicks, servicesNudge, freshness, ageLabel, upcoming, localDay,
+  };
+  global.HubCore = API;
+  if (typeof module !== "undefined" && module.exports) module.exports = API;
+})(typeof globalThis !== "undefined" ? globalThis : this);

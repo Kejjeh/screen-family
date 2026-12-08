@@ -13,3 +13,28 @@
 }
 #finder:focus { outline: 2px solid var(--fam-accent); outline-offset: 1px; }
 .hub-results { list-style: none; padding: 0; margin: 0.9rem 0 0; display: grid; gap: 0.6rem; max-width: 40rem; }
+.hub-freshness { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; font-size: 0.78rem; margin: 0 0 1.5rem; }
+.hub-fresh { border: 1px solid var(--fam-border-strong); border-radius: 999px; padding: 0.05rem 0.6rem; color: var(--fam-dim); }
+.hub-fresh.stale { border-color: #ff6b6b; color: #ff9b9b; }
+.hub-tonight, .hub-recent-box, .hub-services-box { margin: 0 0 2.5rem; }
+.hub-tonight h2, .hub-recent-box h2, .hub-services-box h2, .hub-title-card h2 { font: 700 1.15rem/1.2 var(--fam-display); margin: 0 0 0.5rem; }
+.hub-tonight h3 { font: 600 0.95rem/1.2 var(--fam-display); margin: 1.2rem 0 0.4rem; }
+.hub-picks { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; max-width: 44rem; }
+.hub-picks .fam-card { padding: 0.6rem 0.9rem; }
+.hub-picks a, .hub-recent a, .hub-coming a, .hub-results a { color: var(--fam-text); font-weight: 600; }
+.hub-nudge { font-size: 0.88rem; }
+.hub-nudge a, .hub-title-view a { color: var(--fam-accent); }
+.hub-coming, .hub-recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.hub-row { display: flex; align-items: center; gap: 0.8rem; }
+.hub-row h2 { margin: 0; }
+.hub-small { font-size: 0.78rem; padding: 0.15rem 0.6rem; }
+.hub-services { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.4rem 0; }
+.hub-service { font-size: 0.9rem; cursor: pointer; }
+.hub-service input { accent-color: var(--fam-accent); }
+.hub-title-card { max-width: 44rem; }
+.hub-title { font: 700 1.8rem/1.15 var(--fam-display); margin: 0 0 0.3rem; }
+.hub-title-card h2 { margin-top: 1.3rem; }
+.hub-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem 1rem; margin: 1rem 0 0; }
+.hub-facts dt { color: var(--fam-dim); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.hub-facts dd { margin: 0; }
+.hub-open { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }

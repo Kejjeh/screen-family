@@ -15,6 +15,10 @@ Sources (paths or https URLs):
   --slice    SITE=SRC, repeatable: a member's own family-slice.json,
              {"version": 1, "site": SITE, "titles": {key: label}}
 
+Also writes docs/names.json, the names behind those keys for the family's
+Find box (about 100 KB, so no site has to load the brain's whole data.json
+to search): {"version": 1, "titles": [["movie:550", "Fight Club", 1999]]}.
+
 Fails loud (exit 1, nothing written) when any source is missing, empty or
 malformed: a partial index never passes as a complete one. Writes only when
 the titles changed, so a nightly run with nothing new makes no commit.
@@ -33,6 +37,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "links.json"
+NAMES_OUT = ROOT / "docs" / "names.json"
 SITES = ROOT / "docs" / "sites.json"
 VERSION = 1
 KEY_RE = re.compile(r"^(movie|tv):[1-9][0-9]{0,9}$")
@@ -152,6 +157,20 @@ def merge(slices: dict[str, dict[str, str]], order: list[str]) -> dict[str, dict
     return {k: titles[k] for k in sorted(titles)}
 
 
+def names_of(titles: list[dict]) -> list[list]:
+    """[[key, name, year], ...] sorted by key; every title must have a name."""
+    out = []
+    for t in titles:
+        key = key_of(t)
+        name = t.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise SourceError(f"{key}: brain title has no name")
+        year = t.get("year")
+        out.append([key, name.strip(), year if isinstance(year, int) else None])
+    out.sort(key=lambda r: r[0])
+    return out
+
+
 def build(brain_src: str, planner_src: str, slice_srcs: dict[str, str]) -> dict:
     sites = json.loads(SITES.read_text(encoding="utf-8"))
     order = sites["order"]
@@ -163,7 +182,7 @@ def build(brain_src: str, planner_src: str, slice_srcs: dict[str, str]) -> dict:
     slices = {"brain": brain_slice(titles), "planner": planner_slice(titles, scope)}
     for site, src in slice_srcs.items():
         slices[site] = member_slice(site, read_json(src))
-    return {"version": VERSION, "titles": merge(slices, order)}
+    return {"version": VERSION, "titles": merge(slices, order), "names": names_of(titles)}
 
 
 def write_if_changed(index: dict, out: Path = OUT) -> bool:
@@ -177,6 +196,20 @@ def write_if_changed(index: dict, out: Path = OUT) -> bool:
     doc = {"version": index["version"],
            "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
            "titles": index["titles"]}
+    out.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
+    return True
+
+
+def write_names_if_changed(names: list[list], out: Path = NAMES_OUT) -> bool:
+    if not names:
+        raise SourceError("no names to write")
+    if out.exists():
+        try:
+            if json.loads(out.read_text(encoding="utf-8")).get("titles") == names:
+                return False
+        except ValueError:
+            pass
+    doc = {"version": VERSION, "titles": names}
     out.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
     return True
 
@@ -200,11 +233,13 @@ def main(argv=None) -> int:
         print(f"build_links: {e}. Nothing written.", file=sys.stderr)
         return 1
     changed = write_if_changed(index)
+    names_changed = write_names_if_changed(index["names"])
     counts = {}
     for entry in index["titles"].values():
         for site in entry:
             counts[site] = counts.get(site, 0) + 1
-    print(f"links.json: {len(index['titles'])} titles {counts}; {'written' if changed else 'unchanged'}")
+    print(f"links.json: {len(index['titles'])} titles {counts}; {'written' if changed else 'unchanged'}; "
+          f"names.json: {len(index['names'])} names, {'written' if names_changed else 'unchanged'}")
     return 0
 
 

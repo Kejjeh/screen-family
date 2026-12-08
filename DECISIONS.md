@@ -25,3 +25,33 @@ questions (2026-12-08), each one to be overridden in review if wrong.
   copied byte-identical like `family.js`.
 - **Copy check:** each member's CI fetches this repo's `docs/family.js` and
   `docs/family.css` and fails when its copy differs.
+
+## v2 (2026-12-08): the family as one site
+
+Built from the ranked feature list (top 13) without a grilling; each default
+below can be overridden.
+
+- **Title page on the hub.** `sites.json` gives the hub a `title_url`
+  (`/screen-family/#title={title}`). The page shows the brain's score and
+  status, IMDb rating, runtime, your services and every service it streams
+  on, links into each live site, and where-to-watch (TMDb's JustWatch page),
+  IMDb and TMDb links. Scores come from the brain's own scorer, loaded from
+  the brain site like the planner does.
+- **Find box in the family bar.** `family.js` adds it to every site; `/`
+  opens it. It searches `docs/names.json` (key, name, year), which
+  `build_links.py` now writes next to `links.json` (about 70 KB, so search
+  never loads the brain's data.json). Results open the hub title page.
+- **Your services, once for the family.** `localStorage["family.myServices"]`
+  holds `{names, match}` (`match` adds the planner's aliases). Set on the hub;
+  the brain and the planner read it with `Family.getMyServices()`. Not set =
+  each site's old default (the planner's `mine` flags, the brain's
+  `MY_SERVICES`). An empty list is a real answer.
+- **Recently opened.** Any page whose URL carries `#title=` is remembered in
+  `localStorage["family.recent"]` (last 20, this browser only); the hub lists
+  the last 10 with a Clear button.
+- **Tonight on the hub:** your 5 best unseen picks on your services, how many
+  of your top 20 aren't on any of them (and which planner service carries
+  most), and the brain's radar items from 14 days back onward. Numbers in
+  `HubCore.CONSTS`.
+- **Freshness strip:** brain nightly run (stale after 2 days), brain data
+  (8), family index (2), planner prices (45).
