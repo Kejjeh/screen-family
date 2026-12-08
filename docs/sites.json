@@ -6,7 +6,7 @@
       "name": "Screen family",
       "short": "Home",
       "home": "/screen-family/",
-      "title_url": null,
+      "title_url": "/screen-family/#title={title}",
       "status": "live",
       "blurb": "Every site in the family, and where a title shows up across them."
     },

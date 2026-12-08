@@ -32,9 +32,10 @@ jobs:
           --planner https://kejjeh.github.io/stream-planner/prices.json
       - name: Commit if changed
         run: |
-          if git diff --quiet -- docs/links.json; then echo "links.json unchanged"; exit 0; fi
+          git add -N docs/names.json 2>/dev/null || true
+          if git diff --quiet -- docs/links.json docs/names.json; then echo "links.json and names.json unchanged"; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add docs/links.json
-          git commit -m "Rebuild links.json [skip ci]"
+          git add docs/links.json docs/names.json
+          git commit -m "Rebuild links.json and names.json [skip ci]"
           git push

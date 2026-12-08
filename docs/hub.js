@@ -1,18 +1,33 @@
-/* hub.js: the family's home page. Lists every site (from sites.json, so the
- * blurbs live in one place) and finds a title across the family through
- * links.json, with names from the brain's published data.json.
+/* hub.js: the family's home page, and one page per title (#title=kind:id).
+ *
+ * Home: how fresh each site's data is, tonight's best picks on your services,
+ * the titles you opened recently, every site in the family, the services you
+ * pay for (one setting for every family site) and a finder.
+ * Title page: everything the family knows about one title.
+ *
+ * Decisions live in hub-core.js; scores come from the brain's own scorer,
+ * loaded from the brain site (same origin), never a copy. Every element is
+ * built with textContent (see h()).
  */
 (function () {
   "use strict";
 
-  const BRAIN_DATA = "/tv-and-movies-site/data.json";
+  const BRAIN = "/tv-and-movies-site/";
+  const PLANNER = "/stream-planner/";
   const MAX_RESULTS = 12;
+  const S = {
+    sites: null, links: null, names: null, prices: null, services: [], data: null,
+    scored: [], byKey: new Map(), radar: null, heartbeat: null, errors: {},
+  };
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v === null || v === undefined || v === false) continue;
-      if (k === "class") el.className = v; else el.setAttribute(k, v);
+      if (k === "class") el.className = v;
+      else if (k === "onclick") el.addEventListener("click", v);
+      else if (k === "onchange") el.addEventListener("change", v);
+      else el.setAttribute(k, v === true ? "" : v);
     }
     for (const kid of kids.flat()) {
       if (kid === null || kid === undefined || kid === false) continue;
@@ -22,16 +37,175 @@
   }
 
   async function getJson(url) {
-    const r = await fetch(url);
+    const r = await fetch(url, { cache: "no-cache" });
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
     return r.json();
   }
 
-  function renderSites(sites) {
+  async function attempt(name, fn) {
+    try { return await fn(); } catch (e) { S.errors[name] = e.message || String(e); return null; }
+  }
+
+  const pct = (s) => String(Math.round(s * 100));
+  const keyOf = (t) => Family.titleKey(t.kind, t.tmdb_id);
+  const kindWord = (k) => (k === "tv" ? "show" : "film");
+  const mine = () => HubCore.effectiveServices(Family.getMyServices(), S.services);
+
+  function titleLink(key, text) {
+    return h("a", { href: Family.titleUrl("hub", key) }, text);
+  }
+
+  // ---- loading ----
+
+  async function loadBrain() {
+    const data = await getJson(BRAIN + "data.json");
+    if (!Array.isArray(data.titles) || data.titles.length === 0) throw new Error("the brain's data.json has no titles");
+    S.data = data;
+    for (const t of data.titles) S.byKey.set(keyOf(t), { title: t, score: null });
+    if (typeof buildProfile !== "function" || typeof scoreCandidate !== "function") {
+      throw new Error("the brain's scorer didn't load, so there are no scores");
+    }
+    const seen = data.titles.filter(t => t.seen);
+    const profile = buildProfile(seen, data.status_affinity);
+    const params = { weights: data.weights, role_weights: data.role_weights, status_multipliers: data.status_multipliers, narratives: data.narratives };
+    S.scored = data.titles.filter(t => !t.seen).map(t => ({ title: t, score: scoreCandidate(t, profile, [], params).score }));
+    for (const x of S.scored) S.byKey.set(keyOf(x.title), x);
+  }
+
+  async function load() {
+    Family.mountFamilyBar(document, "hub");
+    window.addEventListener("hashchange", route);
+    route();
+    await Promise.all([
+      attempt("sites", async () => { S.sites = await getJson("sites.json"); }),
+      attempt("links", async () => { S.links = await Family.loadLinks(); if (!S.links) throw new Error("links.json didn't load"); }),
+      attempt("names", async () => { S.names = await Family.loadNames(); if (!S.names) throw new Error("names.json didn't load"); }),
+      attempt("prices", async () => {
+        S.prices = await getJson(PLANNER + "prices.json");
+        S.services = HubCore.servicesFromPrices(S.prices);
+        if (!S.services.length) throw new Error("the planner's prices.json lists no services");
+      }),
+      attempt("brain", loadBrain),
+      attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
+      attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); }),
+    ]);
+    route();
+  }
+
+  function route() {
+    const key = Family.titleFromHash(location.hash);
+    const home = document.getElementById("home");
+    const view = document.getElementById("title-view");
+    if (key) {
+      home.hidden = true;
+      view.hidden = false;
+      renderTitle(key);
+      window.scrollTo(0, 0);
+    } else {
+      view.hidden = true;
+      home.hidden = false;
+      renderHome();
+    }
+  }
+
+  // ---- home ----
+
+  function renderHome() {
+    renderFreshness();
+    renderTonight();
+    renderRecent();
+    renderSites();
+    renderServices();
+    renderFinder();
+  }
+
+  function renderFreshness() {
+    const el = document.getElementById("freshness");
+    const now = new Date();
+    const rows = HubCore.freshness(now, [
+      { name: "Brain nightly run", at: S.heartbeat && S.heartbeat.last_run, maxDays: 2 },
+      { name: "Brain data", at: S.data && S.data.generated_at, maxDays: 8 },
+      { name: "Family index", at: S.links && S.links.generated_at, maxDays: 2 },
+      { name: "Planner prices", at: S.prices && S.prices.as_of, maxDays: 45 },
+    ]);
+    el.replaceChildren(h("span", { class: "fam-dim" }, "Data: "), ...rows.map(r =>
+      h("span", { class: "hub-fresh" + (r.stale ? " stale" : ""), title: r.at ? r.at.toLocaleString() : "Didn't load" },
+        `${r.name} ${r.missing ? "didn't load" : HubCore.ageLabel(r.days)}`)));
+  }
+
+  function renderTonight() {
+    const el = document.getElementById("tonight");
+    if (!S.data) {
+      el.replaceChildren(h("p", { class: "fam-dim" }, S.errors.brain ? `Couldn't load the brain: ${S.errors.brain}.` : "Loading the brain's picks…"));
+      return;
+    }
+    if (!S.scored.length) { el.replaceChildren(h("p", { class: "fam-dim" }, S.errors.brain || "No unseen titles to pick from.")); return; }
+    const my = mine();
+    const head = h("h2", {}, "Tonight on your services");
+    if (!S.services.length) {
+      el.replaceChildren(head, h("p", { class: "fam-dim" }, `Couldn't load the planner's services: ${S.errors.prices || "unknown error"}.`));
+      return;
+    }
+    if (!my.names.length) {
+      el.replaceChildren(head, h("p", { class: "fam-dim" }, "You haven't said which services you pay for. Pick them under Your services below."));
+      return;
+    }
+    const picks = HubCore.tonightPicks(S.scored, my, S.services);
+    const list = h("ol", { class: "hub-picks" }, picks.map(x => h("li", { class: "fam-card" },
+      h("span", { class: "fam-score" }, pct(x.score)), " ",
+      titleLink(keyOf(x.title), x.title.name),
+      h("span", { class: "fam-dim" }, ` ${x.title.year || ""} · ${kindWord(x.title.kind)} · on ${x.on.join(", ")}`))));
+    const nudge = HubCore.servicesNudge(S.scored, my, S.services);
+    const kids = [head, h("p", { class: "fam-dim" }, `Your best unseen picks on ${my.names.join(", ")}, by the brain's score.`)];
+    kids.push(picks.length ? list : h("p", { class: "fam-dim" }, "Nothing unseen streams on your services right now."));
+    if (nudge.missing > 0) {
+      const p = h("p", { class: "hub-nudge" }, `${nudge.missing} of your top ${nudge.total} unseen picks aren't on your services.`);
+      if (nudge.best) p.append(` ${nudge.best.name} carries ${nudge.best.count} of them. `, h("a", { href: PLANNER }, "Compare services in the planner"));
+      kids.push(p);
+    }
+    const coming = HubCore.upcoming(S.radar, HubCore.localDay(new Date()));
+    if (coming.length) {
+      kids.push(h("h3", {}, "Coming up"), h("ul", { class: "hub-coming" }, coming.map(x => {
+        const key = Family.titleKey(x.kind, x.tmdb_id);
+        return h("li", {}, h("span", { class: "fam-dim" }, `${x.date} `), key ? titleLink(key, x.name) : x.name,
+          Array.isArray(x.why) && x.why[0] ? h("span", { class: "fam-dim" }, ` · ${x.why[0]}`) : null);
+      })));
+    }
+    el.replaceChildren(...kids);
+  }
+
+  function nameOf(key) {
+    const x = S.byKey.get(key);
+    if (x) return { name: x.title.name, year: x.title.year };
+    const row = S.names && S.names.titles.find(r => r[0] === key);
+    return row ? { name: row[1], year: row[2] } : null;
+  }
+
+  function renderRecent() {
+    const el = document.getElementById("recent");
+    const recent = Family.recentTitles();
+    if (!recent.length) { el.replaceChildren(); el.hidden = true; return; }
+    el.hidden = false;
+    const clear = h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.clearRecent(); renderRecent(); } }, "Clear");
+    el.replaceChildren(
+      h("div", { class: "hub-row" }, h("h2", {}, "Recently opened"), clear),
+      h("ul", { class: "hub-recent" }, recent.slice(0, 10).map(r => {
+        const n = nameOf(r.key);
+        return h("li", {}, titleLink(r.key, n ? n.name : r.key), n && n.year ? h("span", { class: "fam-dim" }, ` ${n.year}`) : null);
+      })),
+      h("p", { class: "fam-dim hub-small" }, "Titles you opened on any family site. Kept in this browser only."));
+  }
+
+  function renderSites() {
     const list = document.getElementById("sites");
-    for (const key of sites.order) {
+    if (!S.sites) {
+      list.replaceChildren(h("li", { class: "fam-dim" }, S.errors.sites ? `Couldn't load the site list: ${S.errors.sites}` : "Loading…"));
+      return;
+    }
+    list.replaceChildren();
+    for (const key of S.sites.order) {
       if (key === "hub") continue;
-      const s = sites.sites[key];
+      const s = S.sites.sites[key];
       const live = s.status === "live";
       list.appendChild(h("li", { class: "fam-card hub-site" + (live ? "" : " planned") },
         h("h2", {}, live ? h("a", { href: s.home }, s.name) : s.name),
@@ -40,29 +214,50 @@
     }
   }
 
-  function normalise(s) {
-    return String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, "");
+  function renderServices() {
+    const el = document.getElementById("services");
+    const head = h("h2", {}, "Your services");
+    if (!S.services.length) {
+      el.replaceChildren(head, h("p", { class: "fam-dim" }, S.errors.prices ? `Couldn't load the planner's services: ${S.errors.prices}.` : "Loading…"));
+      return;
+    }
+    const my = mine();
+    const box = h("div", { class: "hub-services" }, S.services.map(s => h("label", { class: "hub-service" },
+      h("input", {
+        type: "checkbox", value: s.name, checked: my.names.includes(s.name),
+        onchange: () => {
+          const picked = [...box.querySelectorAll("input:checked")].map(i => i.value);
+          const match = S.services.filter(x => picked.includes(x.name)).flatMap(x => x.match);
+          Family.setMyServices(picked, match);
+          renderHome();
+        },
+      }), ` ${s.name}`)));
+    const note = my.source === "family"
+      ? "Saved in this browser for every family site: the brain's filters, Tonight and the planner use it."
+      : "Not set yet, so the family uses the planner's list. Tick what you pay for and every family site will use it.";
+    const reset = my.source === "family"
+      ? h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.setMyServices(null); renderHome(); } }, "Use the planner's list")
+      : null;
+    el.replaceChildren(head, box, h("p", { class: "fam-dim hub-small" }, note, " ", reset));
   }
 
-  function setupFinder(titles, links) {
+  function renderFinder() {
     const input = document.getElementById("finder");
     const results = document.getElementById("results");
     const note = document.getElementById("finder-note");
-    const index = titles.map(t => ({ t, key: Family.titleKey(t.kind, t.tmdb_id), n: normalise(t.name) }))
-      .filter(x => x.key && links.titles[x.key]);
-    note.textContent = `${index.length} titles indexed.`;
+    if (!S.names) { note.textContent = S.errors.names ? `The family's title list didn't load (${S.errors.names}), so the finder is off.` : "Loading the index…"; return; }
+    note.textContent = `${S.names.titles.length} titles indexed.`;
     input.disabled = false;
+    if (input.dataset.wired) return;
+    input.dataset.wired = "1";
     input.addEventListener("input", () => {
-      const q = normalise(input.value).trim();
       results.replaceChildren();
-      if (q.length < 2) return;
-      const hits = index.filter(x => x.n.includes(q))
-        .sort((a, b) => (a.n.startsWith(q) ? 0 : 1) - (b.n.startsWith(q) ? 0 : 1) || a.n.length - b.n.length)
-        .slice(0, MAX_RESULTS);
+      if (Family.normalise(input.value).length < 2) return;
+      const hits = Family.searchNames(S.names, input.value, MAX_RESULTS);
       for (const x of hits) {
         const li = h("li", { class: "fam-card" },
-          h("strong", {}, x.t.name), h("span", { class: "fam-dim" }, ` ${x.t.year || ""} · ${x.t.kind === "tv" ? "show" : "film"}`));
-        const row = Family.renderBadgeRow(document, Family.badgesFor(links, x.key, "hub"));
+          titleLink(x.key, x.name), h("span", { class: "fam-dim" }, ` ${x.year || ""} · ${kindWord(Family.parseKey(x.key).kind)}`));
+        const row = Family.renderBadgeRow(document, Family.badgesFor(S.links, x.key, "hub"));
         if (row) { row.firstChild.textContent = "On:"; li.appendChild(row); }
         results.appendChild(li);
       }
@@ -70,23 +265,56 @@
     });
   }
 
-  async function load() {
-    Family.mountFamilyBar(document, "hub");
-    const note = document.getElementById("finder-note");
-    try {
-      renderSites(await getJson("sites.json"));
-    } catch (e) {
-      document.getElementById("sites").appendChild(h("li", { class: "fam-dim" }, `Couldn't load the site list: ${e.message}`));
+  // ---- one title ----
+
+  function renderTitle(key) {
+    const el = document.getElementById("title-view");
+    const back = h("p", {}, h("a", { href: location.pathname }, "← Screen family home"));
+    const x = S.byKey.get(key);
+    if (!x) {
+      const n = nameOf(key);
+      const still = !S.data && !S.errors.brain;
+      el.replaceChildren(back, h("div", { class: "fam-card" },
+        h("h1", { class: "hub-title" }, n ? n.name : key),
+        h("p", { class: "fam-dim" }, still ? "Loading what the family knows…"
+          : S.errors.brain ? `Couldn't load the brain: ${S.errors.brain}.`
+          : "The brain doesn't know this title, so the family has nothing on it yet.")));
+      return;
     }
-    const links = await Family.loadLinks();
-    if (!links) { note.textContent = "The family index (links.json) didn't load, so the finder is off."; return; }
-    try {
-      const data = await getJson(BRAIN_DATA);
-      if (!Array.isArray(data.titles) || !data.titles.length) throw new Error("no titles");
-      setupFinder(data.titles, links);
-    } catch (e) {
-      note.textContent = `Couldn't load title names from the brain: ${e.message}.`;
-    }
+    const t = x.title;
+    document.title = `${t.name} · Screen family`;
+    const my = mine();
+    const on = HubCore.servicesOn(t, my, S.services);
+    const tracked = S.services.filter(s => s.match.some(m => (t.providers || []).includes(m))).map(s => s.name);
+    const other = (t.providers || []).filter(p => !S.services.some(s => s.match.includes(p)));
+    const facts = h("dl", { class: "hub-facts" },
+      h("div", {}, h("dt", {}, "Brain"), h("dd", {}, x.score === null ? HubCore.statusLabel(t) : h("span", {}, h("span", { class: "fam-score" }, pct(x.score)), ` · ${HubCore.statusLabel(t)}`))),
+      t.imdb_rating ? h("div", {}, h("dt", {}, "IMDb"), h("dd", {}, String(t.imdb_rating))) : null,
+      t.runtime_min ? h("div", {}, h("dt", {}, "Runtime"), h("dd", {}, `${t.runtime_min} min`)) : null,
+      h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : "Not on any")),
+      h("div", {}, h("dt", {}, "Streams on"), h("dd", {}, tracked.concat(other).join(", ") || "No service listed")));
+    const people = (t.people || []).filter(p => p.role === "director" || p.role === "creator").map(p => p.name);
+    const sites = Family.familyNav("hub").filter(s => s.site !== "hub").map(s => {
+      const href = Family.titleUrl(s.site, key);
+      const label = S.links && S.links.titles[key] ? S.links.titles[key][s.site] : null;
+      return href ? h("li", {}, h("a", { href }, h("b", {}, s.name)), label ? h("span", { class: "fam-dim" }, ` ${label}`) : null) : null;
+    }).filter(Boolean);
+    const share = h("button", {
+      type: "button", class: "fam-chip hub-small",
+      onclick: async (e) => {
+        const url = location.origin + Family.titleUrl("hub", key);
+        try { await navigator.clipboard.writeText(url); e.target.textContent = "Link copied"; } catch (_) { e.target.textContent = url; }
+      },
+    }, "Copy link");
+    el.replaceChildren(back, h("article", { class: "fam-card hub-title-card" },
+      h("h1", { class: "hub-title" }, t.name),
+      h("p", { class: "fam-dim" }, [t.year, kindWord(t.kind), (t.genres || []).slice(0, 3).join(", "), people.length ? `by ${people.slice(0, 2).join(", ")}` : null].filter(Boolean).join(" · ")),
+      facts,
+      h("h2", {}, "Open it on"),
+      h("ul", { class: "hub-open" }, sites),
+      h("h2", {}, "Elsewhere on the web"),
+      h("ul", { class: "hub-open" }, HubCore.externalLinks(t).map(l => h("li", {}, h("a", { href: l.href, rel: "noopener", target: "_blank" }, l.label)))),
+      h("p", {}, share)));
   }
 
   window.addEventListener("DOMContentLoaded", load);

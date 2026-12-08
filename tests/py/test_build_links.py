@@ -8,11 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import build_links as bl  # noqa: E402
 
 BRAIN = {"titles": [
-    {"tmdb_id": 550, "kind": "movie", "seen": True, "status": "loved", "providers": ["Netflix"]},
-    {"tmdb_id": 1396, "kind": "tv", "seen": False, "status": "ok", "providers": ["Netflix", "AMC+", "Hulu"]},
-    {"tmdb_id": 7, "kind": "movie", "seen": False, "status": "ok", "providers": ["Mubi"]},
-    {"tmdb_id": 8, "kind": "movie", "seen": False, "status": "ok"},
-    {"tmdb_id": 9, "kind": "movie", "seen": False, "status": "ok", "providers": ["Peacock Premium+"]},
+    {"tmdb_id": 550, "name": "T550", "kind": "movie", "seen": True, "status": "loved", "providers": ["Netflix"]},
+    {"tmdb_id": 1396, "name": "T1396", "kind": "tv", "seen": False, "status": "ok", "providers": ["Netflix", "AMC+", "Hulu"]},
+    {"tmdb_id": 7, "name": "T7", "kind": "movie", "seen": False, "status": "ok", "providers": ["Mubi"]},
+    {"tmdb_id": 8, "name": "T8", "kind": "movie", "seen": False, "status": "ok"},
+    {"tmdb_id": 9, "name": "T9", "kind": "movie", "seen": False, "status": "ok", "providers": ["Peacock Premium+"]},
 ]}
 PRICES = {"version": 1, "services": [{"name": "Hulu"}, {"name": "Netflix"}, {"name": "Peacock", "aliases": ["Peacock Premium+"]}]}
 
@@ -92,3 +92,24 @@ def test_write_only_when_titles_change(tmp_path):
     assert bl.write_if_changed(idx, out) is False
     assert out.read_text() == first
     assert bl.write_if_changed({"version": 1, "titles": {"movie:1": {"brain": "You loved it"}}}, out) is True
+
+
+def test_names_index(tmp_path):
+    brain = {"titles": [
+        {"tmdb_id": 550, "kind": "movie", "name": "Fight Club", "year": 1999, "seen": True, "status": "loved"},
+        {"tmdb_id": 1396, "kind": "tv", "name": " Breaking Bad ", "seen": False, "status": "ok"},
+    ]}
+    idx = bl.build(write(tmp_path, "d.json", brain), write(tmp_path, "p.json", PRICES), {})
+    assert idx["names"] == [["movie:550", "Fight Club", 1999], ["tv:1396", "Breaking Bad", None]]
+    out = tmp_path / "names.json"
+    assert bl.write_names_if_changed(idx["names"], out) is True
+    assert json.loads(out.read_text()) == {"version": 1, "titles": idx["names"]}
+    assert bl.write_names_if_changed(idx["names"], out) is False
+
+
+def test_names_fail_loud(tmp_path):
+    brain = {"titles": [{"tmdb_id": 550, "kind": "movie", "name": "", "seen": False, "status": "ok"}]}
+    with pytest.raises(bl.SourceError, match="no name"):
+        bl.build(write(tmp_path, "d.json", brain), write(tmp_path, "p.json", PRICES), {})
+    with pytest.raises(bl.SourceError):
+        bl.write_names_if_changed([], tmp_path / "n.json")

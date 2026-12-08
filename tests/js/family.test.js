@@ -41,7 +41,7 @@ test("titleFromHash reads #title= and refuses anything else", () => {
 
 test("titleUrl fills the site's template, or null", () => {
   assert.equal(F.titleUrl("planner", "movie:550"), "/stream-planner/#title=movie%3A550");
-  assert.equal(F.titleUrl("hub", "movie:550"), null);
+  assert.equal(F.titleUrl("hub", "movie:550"), "/screen-family/#title=movie%3A550");
   assert.equal(F.titleUrl("nope", "movie:550"), null);
   assert.equal(F.titleUrl("planner", "bad"), null);
 });
@@ -126,4 +126,85 @@ test("mountFamilyBar inserts once at the top of body", () => {
   assert.deepEqual(current.map(a => a.textContent), ["Brain"]);
   assert.equal(F.mountFamilyBar(doc, "brain"), null);
   assert.equal(doc.body.children.length, 1);
+});
+
+test("mountFamilyBar adds the Find box after the site links", () => {
+  const doc = fakeDoc();
+  const bar = F.mountFamilyBar(doc, "planner");
+  const last = bar.children[bar.children.length - 1];
+  assert.equal(last.className, "family-find");
+  assert.equal(last.children[0].textContent, "Find a title");
+});
+
+const NAMES = { version: 1, titles: [
+  ["movie:550", "Fight Club", 1999],
+  ["movie:329865", "Arrival", 2016],
+  ["tv:1396", "Breaking Bad", 2008],
+  ["movie:1", "The Arrival", 1996],
+  ["movie:2", "Amélie", 2001],
+  ["bad", "Arrival bad key", 2000],
+] };
+
+test("searchNames: prefix matches first, then shorter, accents ignored", () => {
+  assert.deepEqual(F.searchNames(NAMES, "arriv").map(x => x.key), ["movie:329865", "movie:1"]);
+  assert.deepEqual(F.searchNames(NAMES, "AMELIE"), [{ key: "movie:2", name: "Amélie", year: 2001 }]);
+  assert.deepEqual(F.searchNames(NAMES, "a"), []);
+  assert.deepEqual(F.searchNames(null, "arrival"), []);
+  assert.equal(F.searchNames(NAMES, "r", 8).length, 0);
+  assert.equal(F.searchNames(NAMES, "ar", 1).length, 1);
+});
+
+test("loadNames never throws and checks the shape", async () => {
+  assert.deepEqual(await F.loadNames(async () => ({ ok: true, json: async () => NAMES })), NAMES);
+  assert.equal(await F.loadNames(async () => { throw new Error("x"); }), null);
+  assert.equal(await F.loadNames(async () => ({ ok: true, json: async () => ({ version: 1, titles: {} }) })), null);
+  let seen = null;
+  await F.loadNames(async (u) => { seen = u; return { ok: false }; });
+  assert.equal(seen, "/screen-family/names.json");
+});
+
+function memStore() {
+  const m = new Map();
+  return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m };
+}
+
+test("my services: unset is null, set round-trips with aliases, null clears", () => {
+  const st = memStore();
+  assert.equal(F.getMyServices(st), null);
+  assert.equal(F.setMyServices(["Apple TV", "Peacock"], ["Apple TV", "Peacock", "Peacock Premium+"], st), true);
+  assert.deepEqual(F.getMyServices(st), { names: ["Apple TV", "Peacock"], match: ["Apple TV", "Peacock", "Peacock Premium+"] });
+  assert.equal(F.onMyServices(["Peacock Premium+"], F.getMyServices(st)), true);
+  assert.equal(F.onMyServices(["Netflix"], F.getMyServices(st)), false);
+  assert.equal(F.setMyServices([], null, st), true);
+  assert.deepEqual(F.getMyServices(st), { names: [], match: [] });   // "none" is a real answer
+  assert.equal(F.setMyServices(["x", 5], null, st), false);
+  assert.equal(F.setMyServices(null, null, st), true);
+  assert.equal(F.getMyServices(st), null);
+  st.setItem(F.SERVICES_KEY, "{broken");
+  assert.equal(F.getMyServices(st), null);
+  st.setItem(F.SERVICES_KEY, JSON.stringify({ names: ["A"], match: [] }));
+  assert.deepEqual(F.getMyServices(st), { names: ["A"], match: ["A"] });
+});
+
+test("settings never throw when storage does", () => {
+  const bad = { getItem() { throw new Error("denied"); }, setItem() { throw new Error("full"); }, removeItem() { throw new Error("x"); } };
+  assert.equal(F.getMyServices(bad), null);
+  assert.equal(F.setMyServices(["A"], null, bad), false);
+  assert.deepEqual(F.recentTitles(bad), []);
+  assert.equal(F.rememberTitle("movie:1", bad), false);
+});
+
+test("recent titles: newest first, no repeats, capped, bad keys refused", () => {
+  const st = memStore();
+  const t = (n) => new Date(Date.UTC(2026, 0, 1, 0, n));
+  F.rememberTitle("movie:550", st, t(1));
+  F.rememberTitle("tv:1396", st, t(2));
+  F.rememberTitle("movie:550", st, t(3));
+  assert.deepEqual(F.recentTitles(st).map(x => x.key), ["movie:550", "tv:1396"]);
+  assert.equal(F.rememberTitle("movie:x", st), false);
+  for (let i = 1; i <= 30; i++) F.rememberTitle(`movie:${i}`, st, t(10 + i));
+  assert.equal(F.recentTitles(st).length, 20);
+  assert.equal(F.recentTitles(st)[0].key, "movie:30");
+  F.clearRecent(st);
+  assert.deepEqual(F.recentTitles(st), []);
 });

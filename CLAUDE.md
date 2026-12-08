@@ -2,11 +2,11 @@
 
 The shared spine for the owner's TV and film sites: `family.js` and a `links.json` index keyed by TMDb id, so every site links to the same title in the others.
 
-**State: v1 built.** Read [PLAN.md](PLAN.md), then [DECISIONS.md](DECISIONS.md)
+**State: v2 built** (title page, Find box, shared services, recently opened). Read [PLAN.md](PLAN.md), then [DECISIONS.md](DECISIONS.md)
 for the answers v1 took (the owner may still override them). `docs/family.js`
 and `docs/family.css` are canonical: any change here must be copied
 byte-identical into every member in the same round of PRs. `docs/links.json`
-is generated (`scripts/build_links.py`, nightly): never hand-edit it.
+and `docs/names.json` are generated (`scripts/build_links.py`, nightly): never hand-edit them.
 
 ## Rules (from the owner's standing SOPs and the brain repo)
 
