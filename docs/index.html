@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screen family</title>
+  <meta name="description" content="The owner's TV and film sites, joined by title.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="family.css?v=1">
+  <link rel="stylesheet" href="hub.css?v=1">
+</head>
+<body class="fam-page">
+  <header class="fam-header">
+    <h1>Screen family</h1>
+    <p>One taste model, several sites. Each one answers a different question about the same titles.</p>
+  </header>
+  <main class="fam-main">
+    <ul id="sites" class="hub-sites"></ul>
+
+    <section class="hub-finder" aria-labelledby="finder-h">
+      <h2 id="finder-h">Where is a title across the family?</h2>
+      <label class="fam-dim" for="finder">Type a title the brain knows</label>
+      <input id="finder" type="search" autocomplete="off" placeholder="e.g. Arrival" disabled>
+      <ul id="results" class="hub-results" aria-live="polite"></ul>
+      <p id="finder-note" class="fam-dim">Loading the index&hellip;</p>
+    </section>
+  </main>
+  <footer class="fam-footer">
+    Titles are keyed by TMDb id. Streaming availability from <a href="https://www.justwatch.com/">JustWatch</a> via TMDb.
+    The index is rebuilt nightly from each site's published data.
+  </footer>
+  <script src="family.js?v=1"></script>
+  <script src="hub.js?v=1"></script>
+</body>
+</html>

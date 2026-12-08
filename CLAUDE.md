@@ -2,9 +2,11 @@
 
 The shared spine for the owner's TV and film sites: `family.js` and a `links.json` index keyed by TMDb id, so every site links to the same title in the others.
 
-**State: plan only, no code.** Read [PLAN.md](PLAN.md) first. Its open
-questions are the owner's to settle (`/grill-with-docs`, then `to-spec`)
-before anything is built. Don't start building from the plan alone.
+**State: v1 built.** Read [PLAN.md](PLAN.md), then [DECISIONS.md](DECISIONS.md)
+for the answers v1 took (the owner may still override them). `docs/family.js`
+and `docs/family.css` are canonical: any change here must be copied
+byte-identical into every member in the same round of PRs. `docs/links.json`
+is generated (`scripts/build_links.py`, nightly): never hand-edit it.
 
 ## Rules (from the owner's standing SOPs and the brain repo)
 

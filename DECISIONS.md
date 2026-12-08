@@ -1,0 +1,27 @@
+# Decisions for v1
+
+The owner chose to build now with default answers to PLAN.md's open
+questions (2026-12-08), each one to be overridden in review if wrong.
+
+| # | Open question | v1 answer | Why |
+|---|---|---|---|
+| 1 | Where does `links.json` live? | Here, at `docs/links.json`, served from this repo's Pages site (`/screen-family/links.json`). | The family's spine lives in one place; no member has to host the others' data. |
+| 2 | Key `kind:id` or plain id? | `kind:id` (`movie:550`). | Films and shows share id numbers. |
+| 3 | Who builds the index, when? | A nightly job here (`build-links.yml`, 11:30 UTC, after the brain's 08:00 reconcile) reads each member's *published* data over HTTPS. | Members need no tokens or pushes; a broken member export turns this job red instead of shipping a partial index. |
+| 4 | Badge labels | Brain: "You loved it" / "Seen" / "Not seen yet". Planner: "On Netflix", "On Netflix +2" (unseen titles only, services in the planner's `prices.json`). Prices and Big screen: their own `family-slice.json` when built. Max 24 characters, enforced. | Short, factual, no scores combined. |
+| 5 | Brain cards in v1? | Yes: the family bar on every brain page and Elsewhere badges on For you and Search cards (separate brain PR). | That's where the owner looks most. |
+
+## Also decided
+
+- **Hosting:** the owner chose to make the member repos public (2026-12-08) and
+  turn on Pages from `main` `/docs`. Sites then live at `kejjeh.github.io/<repo>/`,
+  the same origin as the brain site, so every fetch is same-origin.
+- **Site registry:** `docs/sites.json` (names, homes, per-title URL templates,
+  live/planned). `family.js` carries the same list as constants, and a test
+  keeps the two equal. A planned site gets no nav link or badge until its
+  status is `live`.
+- **Shared look:** `docs/family.css` holds the brain's cinema palette as
+  `--fam-*` tokens plus the family bar, badges and `.fam-*` blocks. It is
+  copied byte-identical like `family.js`.
+- **Copy check:** each member's CI fetches this repo's `docs/family.js` and
+  `docs/family.css` and fails when its copy differs.
