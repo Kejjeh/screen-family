@@ -110,3 +110,17 @@ test("the fetcher fails loud on a refusal or an empty answer, and forgets failur
 test("the card files stay on the ratings the brain uses", () => {
   assert.deepEqual(C.RATINGS, ["loved", "liked", "ok", "disliked", "hated"]);
 });
+
+test("without TMDb the card still has a name, the brain's summary and a person's titles", () => {
+  const s = { titles: BRAIN, names: new Map([["person:999", "Someone Tagged"]]) };
+  const t = C.fallbackJson(s, C.parseCardKey("movie:550"));
+  const v = C.titleView(t, "movie", C.findTitle(BRAIN, "movie:550"));
+  assert.equal(v.name, "Fight Club");
+  assert.equal(v.year, 1999);
+  assert.deepEqual(v.cast, []);
+  assert.equal(C.fallbackJson(s, C.parseCardKey("person:287")).name, "Brad Pitt");
+  assert.equal(C.fallbackJson(s, C.parseCardKey("person:999")).name, "Someone Tagged");
+  const p = C.personView(C.fallbackJson(s, C.parseCardKey("person:287")), C.titlesWithPerson(BRAIN, 287), null);
+  assert.equal(p.brain.count, 3);
+  assert.deepEqual(p.knownFor, []);
+});

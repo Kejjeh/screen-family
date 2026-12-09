@@ -301,6 +301,7 @@
       rater: null,
       get: createFetcher(o.fetch),
       stack: [],
+      names: new Map(),   // key -> name from the element that opened it
       dialog: null,
       body: null,
       back: null,
@@ -387,6 +388,10 @@
       if (typeof s.dialog.showModal === "function") s.dialog.showModal();
       else s.dialog.setAttribute("open", "");
     }
+    if (opener && opener.dataset) {
+      const n = opener.dataset.famName || (opener.textContent || "").trim();
+      if (n) s.names.set(key, n.slice(0, 120));
+    }
     if (s.stack[s.stack.length - 1] !== key) s.stack.push(key);
     render();
     return true;
@@ -411,22 +416,38 @@
     const doc = s.doc;
     s.body.replaceChildren(el(doc, "p", "famcard-note", "Loading…"));
     s.dialog.dataset.key = key;
-    let json;
+    let json, failed = null;
     try {
       if (!s.tmdbKey) throw new Error("no TMDb key on this page");
       json = await s.get(tmdbUrl(card, s.tmdbKey));
     } catch (e) {
-      if (s.dialog.dataset.key !== key) return;
-      s.body.replaceChildren(el(doc, "p", "famcard-note famcard-error",
-        `Couldn't load this from TMDb (${e && e.message ? e.message : e}). Close and open it again to retry.`));
-      return;
+      // Still show what the page knows (name, the brain's summary) and the
+      // rating buttons: rating mustn't depend on TMDb being up.
+      failed = `Couldn't load the description from TMDb (${e && e.message ? e.message : e}). Close and open it again to retry.`;
+      json = fallbackJson(s, card);
     }
     if (s.dialog.dataset.key !== key) return;   // opened something else meanwhile
-    if (card.type === "title") renderTitle(s, card, json);
-    else renderPerson(s, card, json);
+    if (card.type === "title") renderTitle(s, card, json, failed);
+    else renderPerson(s, card, json, failed);
   }
 
-  function renderTitle(s, card, json) {
+  // The bare minimum to draw a card without TMDb.
+  function fallbackJson(s, card) {
+    if (card.type === "title") {
+      const b = findTitle(s.titles, card.key);
+      const name = (b && b.name) || s.names.get(card.key) || card.key;
+      return { id: card.id, title: name, name };
+    }
+    let name = s.names.get(card.key) || "";
+    if (!name) {
+      const hit = titlesWithPerson(s.titles, card.id)[0];
+      const p = hit && hit.title.people.find(x => Number(x.id) === card.id);
+      name = (p && p.name) || card.key;
+    }
+    return { id: card.id, name };
+  }
+
+  function renderTitle(s, card, json, failed) {
     const doc = s.doc;
     const brain = findTitle(s.titles, card.key);
     const v = titleView(json, card.kind, brain);
@@ -458,7 +479,8 @@
     frag.appendChild(head);
 
     if (v.tagline) frag.appendChild(el(doc, "p", "famcard-tagline", v.tagline));
-    frag.appendChild(el(doc, "p", "famcard-desc", v.overview || "TMDb has no description for this."));
+    if (failed) frag.appendChild(el(doc, "p", "famcard-note famcard-error", failed));
+    else frag.appendChild(el(doc, "p", "famcard-desc", v.overview || "TMDb has no description for this."));
 
     const people = el(doc, "div", "famcard-people");
     const roleGroups = new Map();
@@ -502,7 +524,7 @@
     return row;
   }
 
-  function renderPerson(s, card, json) {
+  function renderPerson(s, card, json, failed) {
     const doc = s.doc;
     const inBrain = titlesWithPerson(s.titles, card.id);
     const v = personView(json, inBrain, s.scoreOf);
@@ -530,7 +552,9 @@
     head.appendChild(hd);
     frag.appendChild(head);
 
-    const desc = el(doc, "p", "famcard-desc", v.bioShort || "TMDb has no biography for them.");
+    const desc = failed
+      ? el(doc, "p", "famcard-note famcard-error", failed)
+      : el(doc, "p", "famcard-desc", v.bioShort || "TMDb has no biography for them.");
     frag.appendChild(desc);
     if (v.bioMore) {
       const more = el(doc, "button", "famcard-more", "More");
@@ -640,7 +664,7 @@
   const API = {
     RATINGS, LABELS, CONSTS,
     parseCardKey, personKey, tmdbUrl, titleView, personView, shortBio, knownFor,
-    titlesWithPerson, findTitle, titleFacts, createFetcher,
+    titlesWithPerson, findTitle, titleFacts, createFetcher, fallbackJson,
     mount, open, close: closeCard,
   };
 
