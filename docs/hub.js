@@ -309,6 +309,10 @@
     const on = HubCore.servicesOn(t, my, S.services);
     const tracked = S.services.filter(s => s.match.some(m => (t.providers || []).includes(m))).map(s => s.name);
     const other = (t.providers || []).filter(p => !S.services.some(s => s.match.includes(p)));
+    const named = HubCore.titlePeople(t);
+    const peopleRow = (label, list) => list.length
+      ? h("div", {}, h("dt", {}, label), h("dd", {}, list.flatMap((p, i) => [i ? ", " : null, personLink(p)])))
+      : null;
     const facts = h("dl", { class: "hub-facts" },
       h("div", {}, h("dt", {}, "Brain"), h("dd", {}, x.score === null ? HubCore.statusLabel(t) : h("span", {}, h("span", { class: "fam-score" }, pct(x.score)), ` · ${HubCore.statusLabel(t)}`))),
       t.imdb_rating ? h("div", {}, h("dt", {}, "IMDb"), h("dd", {}, String(t.imdb_rating))) : null,
@@ -319,10 +323,6 @@
       peopleRow("Starring", named.cast));
     const rate = h("button", { type: "button", class: "fam-chip", "data-fam-title": key }, "Rate it · details");
     const people = (t.people || []).filter(p => p.role === "director" || p.role === "creator").map(p => p.name);
-    const named = HubCore.titlePeople(t);
-    const peopleRow = (label, list) => list.length
-      ? h("div", {}, h("dt", {}, label), h("dd", {}, list.flatMap((p, i) => [i ? ", " : null, personLink(p)])))
-      : null;
     const sites = Family.familyNav("hub").filter(s => s.site !== "hub").map(s => {
       const href = Family.titleUrl(s.site, key);
       const label = S.links && S.links.titles[key] ? S.links.titles[key][s.site] : null;

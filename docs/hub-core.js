@@ -15,6 +15,7 @@
     RADAR_BACK_DAYS: 14, // radar items this recent still show
     RADAR_N: 4,
     CAST_N: 6,           // first-billed cast named on a title page
+    MAKERS_N: 3,         // creators/directors named on a title page
   };
 
   const SEEN_LABELS = {
@@ -151,6 +152,7 @@
       for (const p of people) {
         if (p.role !== role || p.id === null || p.id === undefined || !p.name || seen.has(p.id)) continue;
         if (role === "actor" && out.cast.length >= (nCast || CONSTS.CAST_N)) break;
+        if (role !== "actor" && out.makers.length >= CONSTS.MAKERS_N) break;
         seen.add(p.id);
         (role === "actor" ? out.cast : out.makers).push({ id: p.id, name: p.name, role });
       }

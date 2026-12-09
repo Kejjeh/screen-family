@@ -62,7 +62,7 @@ below can be overridden.
   Recently opened, the finder). A plain click opens the card; Ctrl/Cmd/
   middle-click still opens the title page.
 - **The title page names its people** as card links: creators and
-  showrunners, then directors ("Made by", or "Directed by" when there are only
+  showrunners, then directors, at most 3 ("Made by", or "Directed by" when there are only
   directors), then the first 6 billed cast ("Starring", `HubCore.CONSTS.CAST_N`).
   A "Rate it · details" button opens the title's own card.
 - **Rating** goes through the brain's rater and outbox, loaded from

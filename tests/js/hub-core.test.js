@@ -103,4 +103,6 @@ test("titlePeople names makers before cast, once each, and caps the cast", () =>
   assert.deepEqual(r.makers.map(p => p.id), [3, 2]);
   assert.deepEqual(r.cast.map(p => p.id), [1, 4]);
   assert.deepEqual(H.titlePeople({}), { makers: [], cast: [] });
+  const many = { people: [1, 2, 3, 4, 5].map(id => ({ id, name: `D${id}`, role: "director" })) };
+  assert.equal(H.titlePeople(many).makers.length, H.CONSTS.MAKERS_N);
 });
