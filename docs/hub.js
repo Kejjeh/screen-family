@@ -18,6 +18,7 @@
   const S = {
     sites: null, links: null, names: null, prices: null, services: [], data: null,
     scored: [], byKey: new Map(), radar: null, heartbeat: null, errors: {},
+    cardTitles: new Map(), // key -> data.json title, for the card's summary
   };
 
   function h(tag, attrs, ...kids) {
@@ -51,8 +52,28 @@
   const kindWord = (k) => (k === "tv" ? "show" : "film");
   const mine = () => HubCore.effectiveServices(Family.getMyServices(), S.services);
 
+  // A title link opens the family card; Ctrl/Cmd/middle-click still goes to
+  // the title page (family-card.js leaves those clicks alone).
   function titleLink(key, text) {
-    return h("a", { href: Family.titleUrl("hub", key) }, text);
+    return h("a", { href: Family.titleUrl("hub", key), "data-fam-title": key }, text);
+  }
+
+  function personLink(p) {
+    return h("a", { href: `https://www.themoviedb.org/person/${p.id}`, "data-fam-person": String(p.id), "data-fam-name": p.name }, p.name);
+  }
+
+  // The card and its rater come from the family (family-card.js, here) and
+  // the brain (family-rater.js and the outbox it writes through, same origin).
+  // Without them the links still navigate, and the reason is in the console.
+  function mountCard() {
+    if (!window.FamilyCard) { console.warn("family-card.js didn't load: title and person links navigate instead of opening a card."); return; }
+    let rater;
+    if (!window.FamilyRater) console.warn("The brain's family-rater.js didn't load, so the card can't rate.");
+    else rater = FamilyRater.standalone().catch((e) => { console.warn("The brain's rater didn't start, so the card can't rate:", e); throw e; });
+    FamilyCard.mount(document, {
+      rater, tmdbKey: window.TMDB_API_KEY || null, titles: S.cardTitles,
+      scoreOf: (t) => { const x = S.byKey.get(Family.titleKey(t.kind, t.tmdb_id)); return x ? x.score : null; },
+    });
   }
 
   // ---- loading ----
@@ -61,7 +82,7 @@
     const data = await getJson(BRAIN + "data.json");
     if (!Array.isArray(data.titles) || data.titles.length === 0) throw new Error("the brain's data.json has no titles");
     S.data = data;
-    for (const t of data.titles) S.byKey.set(keyOf(t), { title: t, score: null });
+    for (const t of data.titles) { S.byKey.set(keyOf(t), { title: t, score: null }); S.cardTitles.set(keyOf(t), t); }
     if (typeof buildProfile !== "function" || typeof scoreCandidate !== "function") {
       throw new Error("the brain's scorer didn't load, so there are no scores");
     }
@@ -74,6 +95,7 @@
 
   async function load() {
     Family.mountFamilyBar(document, "hub");
+    mountCard();
     window.addEventListener("hashchange", route);
     route();
     await Promise.all([
@@ -292,8 +314,15 @@
       t.imdb_rating ? h("div", {}, h("dt", {}, "IMDb"), h("dd", {}, String(t.imdb_rating))) : null,
       t.runtime_min ? h("div", {}, h("dt", {}, "Runtime"), h("dd", {}, `${t.runtime_min} min`)) : null,
       h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : "Not on any")),
-      h("div", {}, h("dt", {}, "Streams on"), h("dd", {}, tracked.concat(other).join(", ") || "No service listed")));
+      h("div", {}, h("dt", {}, "Streams on"), h("dd", {}, tracked.concat(other).join(", ") || "No service listed")),
+      peopleRow(named.makers.every(p => p.role === "director") ? "Directed by" : "Made by", named.makers),
+      peopleRow("Starring", named.cast));
+    const rate = h("button", { type: "button", class: "fam-chip", "data-fam-title": key }, "Rate it · details");
     const people = (t.people || []).filter(p => p.role === "director" || p.role === "creator").map(p => p.name);
+    const named = HubCore.titlePeople(t);
+    const peopleRow = (label, list) => list.length
+      ? h("div", {}, h("dt", {}, label), h("dd", {}, list.flatMap((p, i) => [i ? ", " : null, personLink(p)])))
+      : null;
     const sites = Family.familyNav("hub").filter(s => s.site !== "hub").map(s => {
       const href = Family.titleUrl(s.site, key);
       const label = S.links && S.links.titles[key] ? S.links.titles[key][s.site] : null;
@@ -314,7 +343,7 @@
       h("ul", { class: "hub-open" }, sites),
       h("h2", {}, "Elsewhere on the web"),
       h("ul", { class: "hub-open" }, HubCore.externalLinks(t).map(l => h("li", {}, h("a", { href: l.href, rel: "noopener", target: "_blank" }, l.label)))),
-      h("p", {}, share)));
+      h("p", {}, rate, " ", share)));
   }
 
   window.addEventListener("DOMContentLoaded", load);
