@@ -67,8 +67,8 @@ test("personView: short bio, known-for by votes, and the brain's titles with the
   assert.deepEqual(v.brain, {
     count: 3, seen: 1, loved: 1,
     picks: [
-      { key: "movie:1422", name: "The Departed", year: 2006, score: 0.9 },
-      { key: "movie:161", name: "Ocean's Eleven", year: 2001, score: 0.5 },
+      { key: "movie:1422", name: "The Departed", year: 2006, score: 0.9, roles: ["producer"] },
+      { key: "movie:161", name: "Ocean's Eleven", year: 2001, score: 0.5, roles: ["actor"] },
     ],
   });
   assert.deepEqual(v.knownFor.slice(0, 3).map(k => k.key), ["movie:550", "movie:1422", "movie:161"]);
@@ -79,6 +79,7 @@ test("shortBio keeps whole sentences", () => {
   assert.deepEqual(C.shortBio("One. Two! Three? Four.", 2), { short: "One. Two!", more: true });
   assert.deepEqual(C.shortBio("Only one", 3), { short: "Only one", more: false });
   assert.deepEqual(C.shortBio("", 3), { short: "", more: false });
+  assert.deepEqual(C.shortBio("It grossed $7.5 billion. Then more.", 1), { short: "It grossed $7.5 billion.", more: true });
 });
 
 test("findTitle accepts an array, a Map, an object or a getter", () => {

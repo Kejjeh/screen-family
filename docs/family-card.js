@@ -165,7 +165,9 @@
   function shortBio(text, n) {
     const t = String(text || "").trim();
     if (!t) return { short: "", more: false };
-    const parts = t.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [t];
+    // A sentence ends at . ! or ? followed by a space or the end, so "$7.5
+    // billion" and "Dr." mid-word don't cut one short.
+    const parts = t.match(/[\s\S]*?[.!?]+(?=\s|$)\s*|[\s\S]+$/g) || [t];
     const short = parts.slice(0, n).join("").trim();
     return { short, more: short.length < t.length };
   }
@@ -203,7 +205,7 @@
       .map(x => ({ x, s: score(x) }))
       .sort((a, b) => (b.s ?? -1) - (a.s ?? -1) || (b.x.title.imdb_rating || 0) - (a.x.title.imdb_rating || 0))
       .slice(0, CONSTS.PICKS_MAX)
-      .map(({ x, s }) => ({ key: `${x.title.kind}:${x.title.tmdb_id}`, name: x.title.name, year: x.title.year, score: s }));
+      .map(({ x, s }) => ({ key: `${x.title.kind}:${x.title.tmdb_id}`, name: x.title.name, year: x.title.year, score: s, roles: x.roles }));
     const bio = shortBio(json.biography, CONSTS.BIO_SENTENCES);
     return {
       type: "person",
@@ -536,7 +538,8 @@
 
     if (v.brain.picks.length) {
       frag.appendChild(titleRow(s, "Your best unseen", v.brain.picks.map(p => ({
-        key: p.key, name: p.name, note: [p.year, p.score != null ? `Brain ${Math.round(p.score * 100)}` : null].filter(Boolean).join(", "),
+        key: p.key, name: p.name,
+        note: [p.year, p.roles.join(" & "), p.score != null ? `Brain ${Math.round(p.score * 100)}` : null].filter(Boolean).join(", "),
       }))));
     }
     if (v.knownFor.length) {
