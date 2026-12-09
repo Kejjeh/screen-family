@@ -430,7 +430,10 @@
     const doc = s.doc;
     const brain = findTitle(s.titles, card.key);
     const v = titleView(json, card.kind, brain);
-    const status = s.rater && s.rater.titleStatus ? s.rater.titleStatus(card.key) : (brain && brain.seen ? brain.status : null);
+    // The rater's live rating wins; undefined means it has none, so the
+    // brain's baked one (data.json) shows instead.
+    const live = s.rater && s.rater.titleStatus ? s.rater.titleStatus(card.key) : undefined;
+    const status = live !== undefined ? live : (brain && brain.seen ? brain.status : null);
     const score = s.scoreOf && brain ? s.scoreOf(brain) : null;
     s.dialog.setAttribute("aria-label", v.name);
 
@@ -603,6 +606,7 @@
       if (res && res.ok === false) {
         o.current = before;
         paint(before);
+        if (res.reason === "nothing") { note.textContent = "There's no rating made here to clear."; return; }
         const msg = res.error && res.error.message ? res.error.message : (res.reason || "it wasn't saved");
         note.textContent = `Not saved: ${msg}`;
         return;
