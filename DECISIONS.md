@@ -55,3 +55,34 @@ below can be overridden.
   `HubCore.CONSTS`.
 - **Freshness strip:** brain nightly run (stale after 2 days), brain data
   (8), family index (2), planner prices (45).
+
+## v3 (2026-12-09): title and person cards
+
+Josh asked for a card wherever a title or a person's name can be clicked,
+with a summary, a description and a way to rate, and to start rating people.
+Plan: `/mnt/project-files/plans/cards-plan.md` in the project. Defaults:
+
+- **One card for the family**, `docs/family-card.js` + `.css`, copied
+  byte-identical into members. Sites only tag elements
+  (`data-fam-title="movie:550"`, `data-fam-person="287"`) and call
+  `FamilyCard.mount(document, {tmdbKey, rater, titles, scoreOf})`.
+- **Descriptions come from TMDb in the browser**, one request per card
+  (details + credits), cached for the page, using the brain's public v3 key.
+  Nothing is stored. A failed fetch says so in the card.
+- **Title summary:** your rating (or seen / not seen / not in the brain),
+  brain score 0-100 when the site passes `scoreOf`, IMDb rating, up to three
+  services. Then the tagline, the overview, director / creator / writer /
+  two producers, and the first 6 billed cast, each opening their own card.
+- **Person summary:** how many of their titles are in the brain, seen and
+  loved; your 5 best unseen titles with them (brain score, else IMDb); the
+  first 3 sentences of the TMDb biography with "More"; 8 TMDb credits with
+  the most votes.
+- **Rating scale for people:** the same five words as titles (Loved, Liked,
+  OK, Disliked, Hated) plus Clear, one rating per person, not per role.
+- **Writes** go through a `rater` the site passes in (the brain's
+  `web/family-rater.js` and its outbox). This file never talks to Supabase.
+  Without a rater, or signed out, the buttons are disabled with a link to
+  the brain.
+- **Back** inside the card walks back through the cards opened from it;
+  Escape or the backdrop closes it. Ctrl/Cmd/Shift/middle-click on a tagged
+  link still navigates.
