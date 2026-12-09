@@ -56,6 +56,18 @@ below can be overridden.
 - **Freshness strip:** brain nightly run (stale after 2 days), brain data
   (8), family index (2), planner prices (45).
 
+## Cards on the hub (2026-12-09)
+
+- **Every title link on the hub opens the family card** (Tonight, Coming up,
+  Recently opened, the finder). A plain click opens the card; Ctrl/Cmd/
+  middle-click still opens the title page.
+- **The title page names its people** as card links: creators and
+  showrunners, then directors, at most 3 ("Made by", or "Directed by" when there are only
+  directors), then the first 6 billed cast ("Starring", `HubCore.CONSTS.CAST_N`).
+  A "Rate it · details" button opens the title's own card.
+- **Rating** goes through the brain's rater and outbox, loaded from
+  `/tv-and-movies-site/` (same origin, so the brain's sign-in carries over);
+  the hub keeps no copy. Without them the links navigate as before.
 ## v3 (2026-12-09): title and person cards
 
 Josh asked for a card wherever a title or a person's name can be clicked,

@@ -87,3 +87,22 @@ test("statusLabel", () => {
   assert.equal(H.statusLabel({ seen: true, status: "loved" }), "You loved it");
   assert.equal(H.statusLabel({ seen: true, status: "weird" }), "Seen");
 });
+
+test("titlePeople names makers before cast, once each, and caps the cast", () => {
+  const t = { people: [
+    { id: 1, name: "Actor One", role: "actor" },
+    { id: 2, name: "Dir", role: "director" },
+    { id: 2, name: "Dir", role: "writer" },
+    { id: 3, name: "Maker", role: "creator" },
+    { id: 4, name: "Actor Two", role: "actor" },
+    { id: 2, name: "Dir", role: "actor" },
+    { id: 5, name: "Actor Three", role: "actor" },
+    { id: null, name: "No id", role: "actor" },
+  ] };
+  const r = H.titlePeople(t, 2);
+  assert.deepEqual(r.makers.map(p => p.id), [3, 2]);
+  assert.deepEqual(r.cast.map(p => p.id), [1, 4]);
+  assert.deepEqual(H.titlePeople({}), { makers: [], cast: [] });
+  const many = { people: [1, 2, 3, 4, 5].map(id => ({ id, name: `D${id}`, role: "director" })) };
+  assert.equal(H.titlePeople(many).makers.length, H.CONSTS.MAKERS_N);
+});

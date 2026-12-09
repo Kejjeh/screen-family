@@ -14,6 +14,8 @@
     NUDGE_TOP: 20,       // "of your top 20 unseen picks, N aren't on your services"
     RADAR_BACK_DAYS: 14, // radar items this recent still show
     RADAR_N: 4,
+    CAST_N: 6,           // first-billed cast named on a title page
+    MAKERS_N: 3,         // creators/directors named on a title page
   };
 
   const SEEN_LABELS = {
@@ -138,8 +140,28 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
+  // The people a title page names, as card links: creators and showrunners,
+  // then directors, then the first-billed cast, one entry per person (a
+  // writer-director counts once, under the first role that names them).
+  const PEOPLE_ORDER = ["creator", "showrunner", "director", "actor"];
+  function titlePeople(t, nCast) {
+    const seen = new Set();
+    const out = { makers: [], cast: [] };
+    const people = Array.isArray(t && t.people) ? t.people : [];
+    for (const role of PEOPLE_ORDER) {
+      for (const p of people) {
+        if (p.role !== role || p.id === null || p.id === undefined || !p.name || seen.has(p.id)) continue;
+        if (role === "actor" && out.cast.length >= (nCast || CONSTS.CAST_N)) break;
+        if (role !== "actor" && out.makers.length >= CONSTS.MAKERS_N) break;
+        seen.add(p.id);
+        (role === "actor" ? out.cast : out.makers).push({ id: p.id, name: p.name, role });
+      }
+    }
+    return out;
+  }
+
   const API = {
-    CONSTS, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
+    CONSTS, titlePeople, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
     tonightPicks, servicesNudge, freshness, ageLabel, upcoming, localDay,
   };
   global.HubCore = API;
