@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "repository": "Kejjeh/screen-family",
+  "repositoryId": 1487870677,
+  "visibility": "public",
+  "defaultBranch": "main",
+  "mode": "manual",
+  "writeEnabled": false,
+  "releaseEnabled": false,
+  "maxCorrectionRounds": 2
+}
