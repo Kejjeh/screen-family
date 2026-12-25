@@ -45,12 +45,13 @@ const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services:
 // `extra` adds files to the ones every test has; anything else is a 404.
 // `saved` is the services setting this browser holds, or {recent: [...]}; files in `held`
 // stay on their way until p.arrive(url).
-async function hub(hash, extra, saved, held = []) {
+// `state` is what the history entry remembers (a reload or Back); the page is `height` tall.
+async function hub(hash, extra, saved, held = [], state = null, height = Infinity) {
   const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
   const gate = new Promise(r => { release = r; });
-  const page = { scrollTo(y) { window.scrollY = y; }, closed: 0, scrolled: 0, cards: [], openCard: null };
+  const page = { height, scrollTo(y) { window.scrollY = y; }, y: () => window.scrollY, fire(type) { for (const fn of winOn[type] || []) fn(); }, closed: 0, scrolled: 0, cards: [], openCard: null };
   const waits = Object.fromEntries(held.map(url => { let go; const p = new Promise(r => { go = r; }); return [url, { p, go }]; }));
   const listen = (map) => (type, fn) => { (map[type] = map[type] || []).push(fn); };
   const location = { hash: hash || "", pathname: "/screen-family/", origin: "https://x.test" };
@@ -67,12 +68,12 @@ async function hub(hash, extra, saved, held = []) {
   };
   document.createElement = (tag) => wire(make(tag));
   document.getElementById = (id) => (byId[id] = byId[id] || wire(make(id)));
-  const window = { location, addEventListener: listen(winOn), innerHeight: 800, scrollY: 0, scrollTo() {}, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
+  const window = { location, addEventListener: listen(winOn), innerHeight: 800, scrollY: 0, scrollTo(x, y) { window.scrollY = Math.min(y, page.height); }, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
   document.defaultView = window;
-  const history = { state: null, replaceState(state, _, h) { this.state = state; location.hash = h; } };
+  const history = { state, replaceState(s, _, h) { this.state = s; if (h !== undefined) location.hash = h; } };
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
-    URLSearchParams, history,
+    URLSearchParams, history, setTimeout, clearTimeout,
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
     localStorage: { getItem: (k) => (saved && k === (saved.recent ? "family.recent" : "family.myServices") ? JSON.stringify(saved.recent || saved) : null), setItem() {}, removeItem() {} },
     fetch: async (url) => { await gate; if (waits[url]) await waits[url].p; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
@@ -400,4 +401,37 @@ test("browse needs only the brain's file, and a slower one doesn't redraw a list
   const row = view.querySelector("li");
   await p.arrive(radar);
   assert.equal(view.querySelector("li"), row);
+});
+
+test("a reload returns to where you were, once late files make the page long enough", async () => {
+  const p = await hub("", null, null, [BRAIN], { y: 900 }, 300);
+  assert.equal(p.y(), 300, "as far as the short page goes");
+  await p.some();
+  assert.equal(p.y(), 300);
+  p.height = 5000;
+  await p.arrive(BRAIN);
+  assert.equal(p.y(), 900);
+  p.height = 9000;
+  p.scrollTo(40);   // they moved on; nothing pulls them back
+  p.go("");
+  assert.equal(p.y(), 900, "Back to this entry goes to its place again");
+});
+
+test("someone who starts scrolling during a reload keeps their own place", async () => {
+  const p = await hub("", null, null, [BRAIN], { y: 900 }, 300);
+  p.fire("wheel");
+  p.height = 5000;
+  await p.arrive(BRAIN);
+  assert.equal(p.y(), 300);
+});
+
+test("the place is remembered in the history entry, next to how far a list went, and a new page starts at its top", async () => {
+  const p = await hub("#browse", null, null, [], { shown: 100 });
+  await p.loaded();
+  p.scrollTo(240);
+  p.clickOn({ closest: () => null });
+  assert.deepEqual({ ...p.history.state }, { shown: 100, y: 240 });   // a copy: the page makes its objects in its own realm
+  p.history.state = null;   // a link makes a new entry
+  p.go("#title=movie:550");
+  assert.equal(p.y(), 0);
 });

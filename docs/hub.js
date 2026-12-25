@@ -124,6 +124,7 @@
     window.addEventListener("hashchange", () => { closeCard(); route(); });
     document.addEventListener("click", closeCardOnSamePage);
     document.addEventListener("click", noteCardUse, true);
+    keepPlaces();
     route();
     await Promise.all([
       attempt("sites", async () => { S.sites = await getJson("sites.json"); }),
@@ -138,6 +139,44 @@
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
       attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
+    towardPlace();
+    S.loaded = true;   // nothing more will make the page longer
+    S.wantY = null;
+  }
+
+  // ---- your place on a page ----
+  // The page is drawn by script, often after the browser has tried to put the
+  // scroll position back, so Back and reload could land at the top. The hub
+  // keeps the position in the history entry itself and returns to it once the
+  // page is drawn, and again as late files make the page long enough.
+  function keepPlaces() {
+    history.scrollRestoration = "manual";
+    let timer = null;
+    window.addEventListener("scroll", () => { clearTimeout(timer); timer = setTimeout(savePlace, 120); }, { passive: true });
+    document.addEventListener("click", savePlace, true);   // before a link leaves this entry
+    window.addEventListener("pagehide", savePlace);
+    // Someone who starts moving the page has chosen their own place.
+    for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { S.wantY = null; }, { passive: true });
+  }
+
+  function savePlace() {
+    if (S.wantY != null) return;   // still on the way to a remembered place
+    try { history.replaceState(Object.assign({}, history.state, { y: Math.round(window.scrollY) }), ""); } catch (_) { /* a browser's limit on history calls */ }
+  }
+
+  // After a page is drawn: back to the place its history entry remembers, or
+  // to the top of a page opened afresh.
+  function toPlace() {
+    const y = history.state && history.state.y;
+    S.wantY = Number.isFinite(y) && y > 0 ? y : null;
+    window.scrollTo(0, S.wantY || 0);
+    if (S.loaded) S.wantY = null;
+  }
+
+  // While files are still arriving the page above the place can grow, or be
+  // too short to reach it: go to it again after each one, until the last.
+  function towardPlace() {
+    if (S.wantY != null) window.scrollTo(0, S.wantY);
   }
 
   // Draws again only what a source feeds, once it has loaded or failed. The
@@ -163,6 +202,7 @@
       if (name === "prices") renderServices();
       if (name === "names") renderFinder();
     });
+    towardPlace();
   }
 
   // Runs draw(), which builds parts of the page again, without disturbing
@@ -217,15 +257,14 @@
     home.hidden = !!(key || filters);
     if (key) {
       renderTitle(key);
-      window.scrollTo(0, 0);
     } else if (filters) {
       document.title = HubCore.pageTitle("Browse");
       renderBrowse(filters);
-      window.scrollTo(0, 0);
     } else {
       document.title = HubCore.pageTitle(null);
       renderHome();
     }
+    toPlace();
   }
 
   // ---- home ----
@@ -432,7 +471,7 @@
     // The history entry keeps how far the list went, for Back and reload.
     more.addEventListener("click", () => {
       const first = grow(PAGE);
-      history.replaceState({ shown: list.children.length }, "", location.hash);
+      history.replaceState(Object.assign({}, history.state, { shown: list.children.length }), "", location.hash);
       if (first) first.querySelector("a").focus();
     });
 
