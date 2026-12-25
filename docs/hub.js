@@ -160,19 +160,21 @@
 
   // Runs draw(), which builds parts of the page again, without disturbing
   // whoever is using it. A link, button or box that had the keyboard gets it
-  // back when it was drawn again; and if it was in view (a half-typed search),
-  // it stays where it was on the screen when the page above it grows.
+  // back when it was drawn again. If the page was scrolled to it, it also stays
+  // where it was on the screen when the page above it grows. A page at its top
+  // never scrolls (browsers' own scroll anchoring has the same rule): what's
+  // new there, tonight's picks, is what they're waiting for.
   function keepPlace(draw) {
     const was = document.activeElement;
     if (!was || was === document.body) { draw(); return; }
     const part = was.closest("[id]");
-    const at = was.getBoundingClientRect();
+    const at = was.getBoundingClientRect(), scrolled = window.scrollY;
     draw();
     const now = was.isConnected ? was : part && [...part.querySelectorAll("a, button, input")]
-      .find(x => x.tagName === was.tagName && x.href === was.href && x.value === was.value && x.textContent === was.textContent);
+      .find(x => x.tagName === was.tagName && x.href === was.href && x.value === was.value && (x.href || x.textContent === was.textContent));
     if (!now) return;
     if (now !== was) now.focus({ preventScroll: true });
-    if (at.bottom <= 0 || at.top >= window.innerHeight) return;   // scrolled away from it: they're looking elsewhere
+    if (scrolled <= 0 || at.bottom <= 0 || at.top >= window.innerHeight) return;   // at the top, or scrolled away from it
     const moved = now.getBoundingClientRect().top - at.top;
     if (moved) window.scrollBy(0, moved);
   }
@@ -180,12 +182,12 @@
   // A card opened before the brain's data arrived doesn't know the title yet.
   // Opening the key it already shows draws it again. That would undo what
   // someone is doing in the card (a rating being saved, a biography opened
-  // up), so a card in use is left as it is until it's opened again.
+  // up, reading further down), so a card in use is left until it's opened again.
   function refreshCard() {
     const card = document.querySelector("dialog.famcard[open]");
     if (!card || !window.FamilyCard) return;
     const { key } = card.dataset;
-    if (S.cardInUse === key || card.querySelector(".famcard-body").contains(document.activeElement)) return;
+    if (S.cardInUse === key || card.scrollTop > 0 || card.querySelector(".famcard-body").contains(document.activeElement)) return;
     FamilyCard.open(key);
   }
 

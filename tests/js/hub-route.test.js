@@ -42,14 +42,14 @@ const settle = () => new Promise(r => setTimeout(r, 20));
 const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services: [{ name: "Aflix", mine: true }, { name: "Bflix" }] } };
 
 // `extra` adds files to the ones every test has; anything else is a 404.
-// `saved` is the services setting this browser holds; files in `held`
+// `saved` is the services setting this browser holds, or {recent: [...]}; files in `held`
 // stay on their way until p.arrive(url).
 async function hub(hash, extra, saved, held = []) {
   const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
   const gate = new Promise(r => { release = r; });
-  const page = { closed: 0, scrolled: 0, cards: [], openCard: null };
+  const page = { scrollTo(y) { window.scrollY = y; }, closed: 0, scrolled: 0, cards: [], openCard: null };
   const waits = Object.fromEntries(held.map(url => { let go; const p = new Promise(r => { go = r; }); return [url, { p, go }]; }));
   const listen = (map) => (type, fn) => { (map[type] = map[type] || []).push(fn); };
   const location = { hash: hash || "", pathname: "/screen-family/", origin: "https://x.test" };
@@ -66,12 +66,12 @@ async function hub(hash, extra, saved, held = []) {
   };
   document.createElement = (tag) => wire(make(tag));
   document.getElementById = (id) => (byId[id] = byId[id] || wire(make(id)));
-  const window = { location, addEventListener: listen(winOn), innerHeight: 800, scrollTo() {}, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
+  const window = { location, addEventListener: listen(winOn), innerHeight: 800, scrollY: 0, scrollTo() {}, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
   document.defaultView = window;
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
-    localStorage: { getItem: (k) => (k === "family.myServices" && saved ? JSON.stringify(saved) : null), setItem() {}, removeItem() {} },
+    localStorage: { getItem: (k) => (saved && k === (saved.recent ? "family.recent" : "family.myServices") ? JSON.stringify(saved.recent || saved) : null), setItem() {}, removeItem() {} },
     fetch: async (url) => { await gate; if (waits[url]) await waits[url].p; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
   });
   for (const f of ["family.js", "hub-core.js", "hub.js"]) vm.runInContext(src(f), box);
@@ -228,6 +228,19 @@ test("a part drawn again gives the keyboard back to the same link", async () => 
   assert.equal(p.document.activeElement, links()[1]);
 });
 
+test("a recent title whose name arrives late keeps the keyboard", async () => {
+  const NAMED = "/screen-family/names.json";
+  const p = await hub("", null, { recent: [{ key: "movie:550", at: "2026-12-01T00:00:00Z" }] }, [BRAIN, NAMED]);
+  await p.some();
+  const link = () => p.document.getElementById("recent").querySelectorAll("a")[0];
+  const old = link();
+  assert.equal(text(old), "movie:550");
+  old.focus();
+  await p.arrive(NAMED);
+  assert.equal(text(link()), "Alpha");
+  assert.equal(p.document.activeElement, link());
+});
+
 test("a search typed before links.json arrives gains its badges", async () => {
   const LINKS = "/screen-family/links.json";
   const p = await hub("", { [LINKS]: { version: 1, titles: { "movie:550": { planner: "On Aflix" } } } }, null, [LINKS]);
@@ -272,6 +285,7 @@ test("a card open when the brain arrives is drawn again, unless someone is using
   assert.deepEqual(await cards(() => {}), ["movie:550"]);
   assert.deepEqual(await cards((p, body) => p.clickOn(body)), [], "a click in it: a rating, or More");
   assert.deepEqual(await cards((p, body) => { p.document.activeElement = body; }), [], "the keyboard in it");
+  assert.deepEqual(await cards((p) => { p.openCard.scrollTop = 40; }), [], "read further down");
   assert.deepEqual(await cards((p, body) => { p.clickOn(body); p.openCard.dataset.key = "person:1"; }), ["person:1"], "the click moved on to another card");
   assert.deepEqual(await cards((p, body) => { p.clickOn(body); p.clickOn({ closest: () => null }); }), ["movie:550"], "closed and opened again");
   const q = await hub();
@@ -285,19 +299,21 @@ test("a search being typed stays put on the screen when the picks appear above i
   const finder = p.document.getElementById("finder"), tonight = p.document.getElementById("tonight");
   Object.defineProperty(finder, "top", { get: () => 100 + tonight.children.length });
   finder.focus();
+  p.scrollTo(200);
   const before = finder.top;
   await p.arrive(BRAIN);
   assert.ok(finder.top > before);
   assert.equal(p.scrolled, finder.top - before);
 });
 
-test("picks appearing never scroll away from someone who has left the search off screen", async () => {
-  for (const top of [-500, 900]) {   // above and below an 800 px window
+test("picks appearing never scroll a page at its top, or one scrolled away from the search", async () => {
+  for (const [top, scrollY] of [[300, 0], [-500, 1000], [900, 200]]) {   // in view; above and below an 800 px window
     const p = await hub("", PRICES, null, [BRAIN]);
     await p.some();
     const finder = p.document.getElementById("finder"), tonight = p.document.getElementById("tonight");
     Object.defineProperty(finder, "top", { get: () => top + tonight.children.length });
     finder.focus();
+    p.scrollTo(scrollY);
     await p.arrive(BRAIN);
     assert.equal(p.scrolled, 0);
   }
