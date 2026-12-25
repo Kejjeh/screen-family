@@ -107,14 +107,16 @@
     return { total: top.length, missing: missing.length, best };
   }
 
-  // Age of each family source: rows [{name, at, maxDays}] ->
-  // [{name, at, days, stale, missing}]. `at` is an ISO date or time.
+  // Age of each family source: rows [{name, at, maxDays, loading}] ->
+  // [{name, at, days, stale, missing, loading}]. `at` is an ISO date or time.
+  // A source still on its way is neither stale nor missing yet.
   function freshness(now, rows) {
     return rows.map(r => {
+      if (r.loading) return { name: r.name, at: null, days: null, stale: false, missing: false, loading: true };
       const at = r.at ? new Date(r.at) : null;
-      if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true };
+      if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true, loading: false };
       const days = Math.max(0, Math.floor((now - at) / 864e5));
-      return { name: r.name, at, days, stale: days > r.maxDays, missing: false };
+      return { name: r.name, at, days, stale: days > r.maxDays, missing: false, loading: false };
     });
   }
 

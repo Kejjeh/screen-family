@@ -1,7 +1,8 @@
 "use strict";
 // Drives the real hub.js through its own hashchange and click handlers, on a
 // small fake page: moving between the home page and a title page must leave
-// nothing of the last page behind (its card, its name in the browser tab).
+// nothing of the last page behind (its card, its name in the browser tab), and
+// the page must never call data that is still loading, or that failed, an answer.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -14,15 +15,19 @@ const src = (name) => fs.readFileSync(path.join(DOCS, name), "utf8");
 function el(tag) {
   const on = {};
   return {
-    tagName: tag, children: [], dataset: {}, className: "", textContent: "", hidden: false,
-    setAttribute() {}, addEventListener(type, fn) { on[type] = fn; },
+    tagName: tag, children: [], dataset: {}, className: "", textContent: "", hidden: false, on,
+    setAttribute(k, v) { if (k === "value" || k === "type") this[k] = v; }, addEventListener(type, fn) { on[type] = fn; },
     appendChild(c) { this.children.push(c); return c; },
     append(...c) { this.children.push(...c); },
     insertBefore(c) { this.children.unshift(c); return c; },
     replaceChildren(...c) { this.children = c; },
-    querySelectorAll: () => [], contains: () => false,
+    querySelectorAll(sel) { return all(this).filter(c => c.tagName === sel); }, contains: () => false,
   };
 }
+
+// Every element and text node inside a fake element, in page order.
+const all = (e) => (e.children || []).flatMap(c => [c, ...all(c)]);
+const text = (e) => all(e).map(c => c.text || c.textContent || "").join("");
 
 const NAMES = { version: 1, titles: [["movie:550", "Alpha", 2000], ["movie:999", "Only A Name", 2001]] };
 const FILES = {
@@ -30,7 +35,11 @@ const FILES = {
   "/tv-and-movies-site/data.json": { titles: [{ kind: "movie", tmdb_id: 550, name: "Alpha", year: 2000, seen: false }] },
 };
 
-async function hub(hash) {
+const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services: [{ name: "Aflix", mine: true }, { name: "Bflix" }] } };
+
+// `extra` adds files to the ones every test has; anything else is a 404.
+async function hub(hash, extra) {
+  const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
   const gate = new Promise(r => { release = r; });
@@ -41,12 +50,14 @@ async function hub(hash) {
     title: "Screen family", body: el("body"), createElement: el, createTextNode: (t) => ({ text: t }),
     getElementById: (id) => (byId[id] = byId[id] || el(id)), querySelector: () => null, addEventListener: listen(docOn),
   };
+  const make = document.createElement;
+  document.createElement = (tag) => Object.assign(make(tag), { focus() { document.activeElement = this; } });
   const window = { location, addEventListener: listen(winOn), scrollTo() {}, FamilyCard: { mount() {}, close() { page.closed++; } } };
   document.defaultView = window;
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
-    fetch: async (url) => { await gate; return url in FILES ? { ok: true, json: async () => FILES[url] } : { ok: false, status: 404 }; },
+    fetch: async (url) => { await gate; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
   });
   for (const f of ["family.js", "hub-core.js", "hub.js"]) vm.runInContext(src(f), box);
   const loading = winOn.DOMContentLoaded[0]();
@@ -96,4 +107,39 @@ test("the card's link to the page already showing closes the card; a new-tab cli
   assert.equal(p.closed, 0);
   p.click("#title=movie:550");
   assert.equal(p.closed, 1);
+});
+
+test("while the data loads the freshness strip says so, and only a failure says it didn't load", async () => {
+  const p = await hub("", PRICES);
+  const strip = p.document.getElementById("freshness");
+  const stale = () => all(strip).filter(c => /stale/.test(c.className)).length;
+  assert.equal(text(strip).match(/loading…/g).length, 4);
+  assert.doesNotMatch(text(strip), /didn't load/);
+  assert.equal(stale(), 0);
+  await p.loaded();
+  assert.doesNotMatch(text(strip), /loading…/);
+  assert.match(text(strip), /Brain nightly run didn't load/);   // its file is a 404 here
+  assert.match(text(strip), /Planner prices (today|yesterday|\d+ days ago)/);
+});
+
+test("without the planner's services a title page says so, never \"Not on any\"", async () => {
+  const view = (p) => text(p.document.getElementById("title-view"));
+  const down = await hub("#title=movie:550");
+  await down.loaded();
+  assert.doesNotMatch(view(down), /Not on any/);
+  assert.match(view(down), /Couldn't load the planner's services: .*404/);
+  const up = await hub("#title=movie:550", PRICES);
+  await up.loaded();
+  assert.match(view(up), /Not on any/);
+});
+
+test("ticking a service keeps the keyboard on its box", async () => {
+  const p = await hub("", PRICES);
+  await p.loaded();
+  const box = (name) => p.document.getElementById("services").querySelectorAll("input").find(i => i.value === name);
+  const old = box("Bflix");
+  old.focus();
+  old.on.change({ target: old });
+  assert.notEqual(box("Bflix"), old, "the boxes are drawn again");
+  assert.equal(p.document.activeElement, box("Bflix"));
 });
