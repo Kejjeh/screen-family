@@ -70,7 +70,7 @@ below can be overridden.
 
 ## Stremio (2026-12-25)
 
-Josh uses Stremio for everything and doesn't track streaming services, so:
+The owner uses Stremio for everything and doesn't track streaming services, so:
 
 - **Tonight picks from every unseen title.** The count of picks missing from
   your services, and the pointer to compare services, are gone from the hub.
@@ -95,7 +95,7 @@ Josh uses Stremio for everything and doesn't track streaming services, so:
   the hub keeps no copy. Without them the links navigate as before.
 ## v3 (2026-12-09): title and person cards
 
-Josh asked for a card wherever a title or a person's name can be clicked,
+The owner asked for a card wherever a title or a person's name can be clicked,
 with a summary, a description and a way to rate, and to start rating people.
 Plan: `/mnt/project-files/plans/cards-plan.md` in the project. Defaults:
 
