@@ -45,7 +45,14 @@
 
   async function attempt(name, fn) {
     try { return await fn(); } catch (e) { S.errors[name] = e.message || String(e); return null; }
+    finally { renderFreshness(); }   // one slow source mustn't hide what the others did
   }
+
+  // Whether a source is still on its way: it has neither arrived nor failed.
+  const loading = (name, value) => !value && !S.errors[name];
+
+  // Why the planner's services aren't here, for the places that need them.
+  const noServices = () => (S.errors.prices ? `Couldn't load the planner's services: ${S.errors.prices}.` : "Loading the planner's services…");
 
   const pct = (s) => String(Math.round(s * 100));
   const keyOf = (t) => Family.titleKey(t.kind, t.tmdb_id);
@@ -125,7 +132,7 @@
       }),
       attempt("brain", loadBrain),
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
-      attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); }),
+      attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
     route();
   }
@@ -162,14 +169,14 @@
     const el = document.getElementById("freshness");
     const now = new Date();
     const rows = HubCore.freshness(now, [
-      { name: "Brain nightly run", at: S.heartbeat && S.heartbeat.last_run, maxDays: 2 },
-      { name: "Brain data", at: S.data && S.data.generated_at, maxDays: 8 },
-      { name: "Family index", at: S.links && S.links.generated_at, maxDays: 2 },
-      { name: "Planner prices", at: S.prices && S.prices.as_of, maxDays: 45 },
+      { name: "Brain nightly run", at: S.heartbeat && S.heartbeat.last_run, maxDays: 2, loading: loading("heartbeat", S.heartbeat) },
+      { name: "Brain data", at: S.data && S.data.generated_at, maxDays: 8, loading: loading("brain", S.data) },
+      { name: "Family index", at: S.links && S.links.generated_at, maxDays: 2, loading: loading("links", S.links) },
+      { name: "Planner prices", at: S.prices && S.prices.as_of, maxDays: 45, loading: loading("prices", S.prices) },
     ]);
     el.replaceChildren(h("span", { class: "fam-dim" }, "Data: "), ...rows.map(r =>
-      h("span", { class: "hub-fresh" + (r.stale ? " stale" : ""), title: r.at ? r.at.toLocaleString() : "Didn't load" },
-        `${r.name} ${r.missing ? "didn't load" : HubCore.ageLabel(r.days)}`)));
+      h("span", { class: "hub-fresh" + (r.stale ? " stale" : ""), title: r.at ? r.at.toLocaleString() : r.loading ? "Loading" : "Didn't load" },
+        `${r.name} ${r.loading ? "loading…" : r.missing ? "didn't load" : HubCore.ageLabel(r.days)}`)));
   }
 
   function renderTonight() {
@@ -182,7 +189,7 @@
     const my = mine();
     const head = h("h2", {}, "Tonight on your services");
     if (!S.services.length) {
-      el.replaceChildren(head, h("p", { class: "fam-dim" }, `Couldn't load the planner's services: ${S.errors.prices || "unknown error"}.`));
+      el.replaceChildren(head, h("p", { class: "fam-dim" }, noServices()));
       return;
     }
     if (!my.names.length) {
@@ -253,22 +260,30 @@
     }
   }
 
+  function focusService(name) {
+    const box = [...document.getElementById("services").querySelectorAll("input")].find(i => i.value === name);
+    if (box) box.focus();
+  }
+
   function renderServices() {
     const el = document.getElementById("services");
     const head = h("h2", {}, "Your services");
     if (!S.services.length) {
-      el.replaceChildren(head, h("p", { class: "fam-dim" }, S.errors.prices ? `Couldn't load the planner's services: ${S.errors.prices}.` : "Loading…"));
+      el.replaceChildren(head, h("p", { class: "fam-dim" }, noServices()));
       return;
     }
     const my = mine();
     const box = h("div", { class: "hub-services" }, S.services.map(s => h("label", { class: "hub-service" },
       h("input", {
         type: "checkbox", value: s.name, checked: my.names.includes(s.name),
-        onchange: () => {
+        onchange: (e) => {
+          const focused = document.activeElement === e.target;
           const picked = [...box.querySelectorAll("input:checked")].map(i => i.value);
           const match = S.services.filter(x => picked.includes(x.name)).flatMap(x => x.match);
           Family.setMyServices(picked, match);
           renderHome();
+          // renderHome() drew new boxes: keep the keyboard on this one.
+          if (focused) focusService(s.name);
         },
       }), ` ${s.name}`)));
     const note = my.source === "family"
@@ -312,7 +327,7 @@
     const x = S.byKey.get(key);
     if (!x) {
       const n = nameOf(key);
-      const still = !S.data && !S.errors.brain;
+      const still = loading("brain", S.data);
       document.title = HubCore.pageTitle(n ? n.name : key);
       el.replaceChildren(back, h("div", { class: "fam-card" },
         h("h1", { class: "hub-title" }, n ? n.name : key),
@@ -335,7 +350,7 @@
       h("div", {}, h("dt", {}, "Brain"), h("dd", {}, x.score === null ? HubCore.statusLabel(t) : h("span", {}, h("span", { class: "fam-score" }, pct(x.score)), ` · ${HubCore.statusLabel(t)}`))),
       t.imdb_rating ? h("div", {}, h("dt", {}, "IMDb"), h("dd", {}, String(t.imdb_rating))) : null,
       t.runtime_min ? h("div", {}, h("dt", {}, "Runtime"), h("dd", {}, `${t.runtime_min} min`)) : null,
-      h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : "Not on any")),
+      h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : S.services.length || my.source === "family" ? "Not on any" : noServices())),
       h("div", {}, h("dt", {}, "Streams on"), h("dd", {}, tracked.concat(other).join(", ") || "No service listed")),
       peopleRow(named.makers.every(p => p.role === "director") ? "Directed by" : "Made by", named.makers),
       peopleRow("Starring", named.cast));

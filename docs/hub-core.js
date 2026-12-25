@@ -62,9 +62,12 @@
     return { names: mine.map(s => s.name), match: mine.flatMap(s => s.match), source: "planner" };
   }
 
-  // Which of your services (by label name) carry a title.
+  // Which of your services (by label name) carry a title. Without the
+  // planner's list there are no label names, but the saved setting's `match`
+  // still tells: then these are the title's own names for your services.
   function servicesOn(t, mine, services) {
     const have = new Set((t && t.providers) || []);
+    if (!services.length) return [...have].filter(p => mine.match.includes(p));
     return mine.names.filter(n => {
       const svc = services.find(s => s.name === n);
       const names = svc ? svc.match : [n];
@@ -107,14 +110,16 @@
     return { total: top.length, missing: missing.length, best };
   }
 
-  // Age of each family source: rows [{name, at, maxDays}] ->
-  // [{name, at, days, stale, missing}]. `at` is an ISO date or time.
+  // Age of each family source: rows [{name, at, maxDays, loading}] ->
+  // [{name, at, days, stale, missing, loading}]. `at` is an ISO date or time.
+  // A source still on its way is neither stale nor missing yet.
   function freshness(now, rows) {
     return rows.map(r => {
+      if (r.loading) return { name: r.name, at: null, days: null, stale: false, missing: false, loading: true };
       const at = r.at ? new Date(r.at) : null;
-      if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true };
+      if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true, loading: false };
       const days = Math.max(0, Math.floor((now - at) / 864e5));
-      return { name: r.name, at, days, stale: days > r.maxDays, missing: false };
+      return { name: r.name, at, days, stale: days > r.maxDays, missing: false, loading: false };
     });
   }
 
