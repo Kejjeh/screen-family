@@ -18,7 +18,7 @@ Lines marked **(inferred)** were read from the code, not from anything the owner
 
 ## Keyboard and screen readers
 
-- `/` opens Find from anywhere but a text field. Escape in its text field closes it.
+- `/` opens Find from anywhere but a form field. Escape in its text field closes it.
 - Ticking a service keeps the focus on its box, and "Show more" moves it to the first new title. A closed card returns it to what opened it.
 - Rating buttons use `aria-pressed`. Save messages, the hub's own search results and the browse count are announced.
 - A tagged element that isn't a link or button gets a tab stop and a role.

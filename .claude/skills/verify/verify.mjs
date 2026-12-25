@@ -178,7 +178,7 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   same('and the count owns up to the title with no length', text('#browse-view [role="status"]'), EXPECTED.shortCrimeCount);
   same('the address keeps the filters', window.location.hash, '#browse&genre=Crime&length=100');
   window.location.hash = '#browse&kind=tv&genre=Adventure';
-  await until('an address opens with its filters on', () => JSON.stringify(listed()) === '["83 Low Tide"]');
+  await until('an address opens with its filters on, and leaves out the film that shares the genre', () => JSON.stringify(listed()) === '["83 Low Tide"]');
   click(link('.hub-browse-list', 'Low Tide'));
   await until('a title there opens its card', () => card().open && text('.famcard-name') === 'Low Tide');
   click('.famcard-close');

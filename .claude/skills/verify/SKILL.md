@@ -13,7 +13,7 @@ The tests in `tests/` check functions, and drive `hub.js` on a small fake page t
 node .claude/skills/verify/verify.mjs
 ```
 
-It runs the real `build_links.py` on eleven invented titles, in a scratch folder. Then it boots `docs/index.html` with every script it names, on an invented evening in March 2031. It reads Tonight and the freshness strip, searches, ticks a service, filters the browse page, opens title pages, title and person cards, rates, and goes back. A second visit is signed out with the brain and the planner down. Any console error or warning fails the step it happened in.
+It runs the real `build_links.py` on eleven titles, ten of them invented, in a scratch folder. Then it boots `docs/index.html` with every script it names, on an invented evening in March 2031. It reads Tonight and the freshness strip, searches, ticks a service, filters the browse page, opens title pages, title and person cards, rates, and goes back. A second visit is signed out with the brain and the planner down. Any console error or warning fails the step it happened in.
 
 Pass: the last line is `VERIFY PASSED`. Exit 2 means jsdom or Python is missing; the message says what to install. If jsdom itself refuses to start, Node is too old for it: use a current long-term release.
 

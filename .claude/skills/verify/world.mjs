@@ -35,7 +35,7 @@ export const TITLES = [
   film(900003, 'The Quiet Ferry', 2016, 0.74, ['Aflix', 'Bmax', 'Kiosk TV'], { runtime_min: 95, genres: ['Crime'], people: [PITT] }),
   film(900004, 'Zoë’s Lantern', 2011, 0.66, ['Cplus']),
   film(900005, `Orchard ${HOSTILE}`, 2008, 0.52, ['Aflix'], { runtime_min: 88, genres: ['Comedy'], people: [PITT] }),
-  film(900009, 'Salt Road', 2003, 0.45, ['Aflix']),
+  film(900009, 'Salt Road', 2003, 0.45, ['Aflix'], { genres: ['Adventure'] }),
   film(900006, 'Paper Comet', 1994, 0.31, []),
   film(900010, 'Dull Thud', 2001, 0.12, ['Aflix']),
 ];

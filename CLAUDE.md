@@ -38,4 +38,5 @@ shared script is `family.js`, a byte-identical copy from
 
 When a review finds a mistake that could happen again, the fix PR adds a test for it. If a test can't catch it, the PR adds one line here instead. Keep this list short, and drop a line once a test covers it.
 
+- "No value" can match by accident. An unrated title showed Clear as its rating because null equalled the empty word (#5). `verify` checks this one, CI doesn't.
 - A new page or control isn't covered by `verify` until someone adds it there. The script passed with the browse page broken, because the two were written side by side (#15, #16). Add the steps in the PR that adds the control.
