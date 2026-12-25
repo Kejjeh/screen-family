@@ -20,8 +20,10 @@ Find box (about 100 KB, so no site has to load the brain's whole data.json
 to search): {"version": 1, "titles": [["movie:550", "Fight Club", 1999]]}.
 
 Fails loud (exit 1, nothing written) when any source is missing, empty or
-malformed: a partial index never passes as a complete one. Writes only when
-the titles changed, so a nightly run with nothing new makes no commit.
+malformed, when the brain lists a title twice, or when no unseen title
+streams on any planner service: a partial index never passes as a complete
+one. Writes only when the titles changed, so a nightly run with nothing new
+makes no commit.
 
     python scripts/build_links.py --brain URL --planner URL [--slice prices=URL]
 """
@@ -80,6 +82,14 @@ def brain_titles(data) -> list[dict]:
     titles = data.get("titles") if isinstance(data, dict) else None
     if not isinstance(titles, list) or not titles:
         raise SourceError("brain data.json has no titles")
+    seen_keys = set()
+    for t in titles:
+        if not isinstance(t, dict):
+            raise SourceError("brain data.json has a title that isn't an object")
+        key = key_of(t)
+        if key in seen_keys:
+            raise SourceError(f"{key}: listed twice in the brain's data.json")
+        seen_keys.add(key)
     return titles
 
 
@@ -114,8 +124,18 @@ def planner_services(prices) -> list[tuple[str, set[str]]]:
     return out
 
 
-def planner_label(providers, scope: list[tuple[str, set[str]]]) -> str | None:
-    have = set(providers or [])
+def providers_of(t: dict) -> list[str]:
+    """The services a title streams on; [] when the brain lists none."""
+    providers = t.get("providers")
+    if providers is None:
+        return []
+    if not isinstance(providers, list) or not all(isinstance(p, str) and p for p in providers):
+        raise SourceError(f"{key_of(t)}: providers is not a list of service names")
+    return providers
+
+
+def planner_label(providers: list[str], scope: list[tuple[str, set[str]]]) -> str | None:
+    have = set(providers)
     on = [name for name, names in scope if names & have]
     if not on:
         return None
@@ -127,7 +147,7 @@ def planner_slice(titles: list[dict], scope: list[tuple[str, set[str]]]) -> dict
     for t in titles:
         if t.get("seen"):
             continue
-        label = planner_label(t.get("providers"), scope)
+        label = planner_label(providers_of(t), scope)
         if label:
             out[key_of(t)] = label
     return out
@@ -182,7 +202,13 @@ def build(brain_src: str, planner_src: str, slice_srcs: dict[str, str]) -> dict:
     slices = {"brain": brain_slice(titles), "planner": planner_slice(titles, scope)}
     for site, src in slice_srcs.items():
         slices[site] = member_slice(site, read_json(src))
-    return {"version": VERSION, "titles": merge(slices, order), "names": names_of(titles)}
+    index = {"version": VERSION, "titles": merge(slices, order), "names": names_of(titles)}
+    # No planner label at all means the two sites' service names no longer
+    # meet (a renamed field or service), not that nothing streams anywhere.
+    if not slices["planner"] and not all(t.get("seen") for t in titles):
+        raise SourceError("no unseen brain title streams on any planner service: "
+                          "the brain's providers or the planner's service names changed")
+    return index
 
 
 def write_if_changed(index: dict, out: Path = OUT) -> bool:

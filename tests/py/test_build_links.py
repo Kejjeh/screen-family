@@ -54,6 +54,41 @@ def test_fails_loud_on_bad_sources(tmp_path, brain, prices, err):
         bl.build(write(tmp_path, "d.json", brain), write(tmp_path, "p.json", prices), {})
 
 
+UNSEEN = {"tmdb_id": 1, "name": "T1", "kind": "movie", "seen": False, "status": "ok"}
+
+
+@pytest.mark.parametrize("providers", ["Netflix", {"flatrate": ["Netflix"]}, [{"name": "Netflix"}], [""], 5, ""])
+def test_malformed_providers_fail_loud(tmp_path, providers):
+    brain = {"titles": BRAIN["titles"] + [{**UNSEEN, "providers": providers}]}
+    with pytest.raises(bl.SourceError, match="movie:1: providers is not a list"):
+        bl.build(write(tmp_path, "d.json", brain), write(tmp_path, "p.json", PRICES), {})
+
+
+def test_missing_null_or_empty_providers_are_fine(tmp_path):
+    extra = [UNSEEN, {**UNSEEN, "tmdb_id": 2, "providers": None}, {**UNSEEN, "tmdb_id": 3, "providers": []}]
+    idx = bl.build(write(tmp_path, "d.json", {"titles": BRAIN["titles"] + extra}), write(tmp_path, "p.json", PRICES), {})
+    for key in ("movie:1", "movie:2", "movie:3"):
+        assert idx["titles"][key] == {"brain": "Not seen yet"}
+
+
+def test_no_planner_match_at_all_fails_loud(tmp_path):
+    renamed = {"titles": [{**UNSEEN, "streams_on": ["Netflix"]}]}
+    with pytest.raises(bl.SourceError, match="no unseen brain title streams on any planner service"):
+        bl.build(write(tmp_path, "d.json", renamed), write(tmp_path, "p.json", PRICES), {})
+    # Everything seen is a real answer: seen titles never get a planner label.
+    all_seen = {"titles": [{**UNSEEN, "seen": True}]}
+    idx = bl.build(write(tmp_path, "d.json", all_seen), write(tmp_path, "p.json", PRICES), {})
+    assert idx["titles"] == {"movie:1": {"brain": "Seen"}}
+
+
+def test_a_title_listed_twice_fails_loud(tmp_path):
+    twice = {"titles": BRAIN["titles"] + [{**BRAIN["titles"][1], "seen": True}]}
+    with pytest.raises(bl.SourceError, match="tv:1396: listed twice"):
+        bl.build(write(tmp_path, "d.json", twice), write(tmp_path, "p.json", PRICES), {})
+    with pytest.raises(bl.SourceError, match="isn't an object"):
+        bl.build(write(tmp_path, "d.json", {"titles": ["movie:550"]}), write(tmp_path, "p.json", PRICES), {})
+
+
 def test_missing_or_garbled_source(tmp_path):
     with pytest.raises(bl.SourceError, match="could not read"):
         bl.build(str(tmp_path / "nope.json"), write(tmp_path, "p.json", PRICES), {})
@@ -97,7 +132,7 @@ def test_write_only_when_titles_change(tmp_path):
 def test_names_index(tmp_path):
     brain = {"titles": [
         {"tmdb_id": 550, "kind": "movie", "name": "Fight Club", "year": 1999, "seen": True, "status": "loved"},
-        {"tmdb_id": 1396, "kind": "tv", "name": " Breaking Bad ", "seen": False, "status": "ok"},
+        {"tmdb_id": 1396, "kind": "tv", "name": " Breaking Bad ", "seen": False, "status": "ok", "providers": ["Hulu"]},
     ]}
     idx = bl.build(write(tmp_path, "d.json", brain), write(tmp_path, "p.json", PRICES), {})
     assert idx["names"] == [["movie:550", "Fight Club", 1999], ["tv:1396", "Breaking Bad", None]]
