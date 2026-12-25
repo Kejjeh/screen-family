@@ -27,6 +27,16 @@
 .hub-coming, .hub-recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; font-size: 0.9rem; }
 .hub-row { display: flex; align-items: center; gap: 0.8rem; }
 .hub-row h2 { margin: 0; }
+.hub-more { margin-left: auto; color: var(--fam-accent); font-size: 0.88rem; }
+.hub-browse { margin: 0 0 2.5rem; }
+.hub-browse a { color: var(--fam-accent); }
+.hub-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.7rem 1rem; max-width: 44rem; margin: 1rem 0; align-items: end; }
+.hub-filters label { display: grid; gap: 0.25rem; font-size: 0.8rem; }
+.hub-filters select {
+  width: 100%; padding: 0.5rem 0.6rem; font: 0.95rem var(--fam-body); color: var(--fam-text);
+  background: var(--fam-surface); border: 1px solid var(--fam-border-strong); border-radius: 10px;
+}
+.hub-filters select:focus { outline: 2px solid var(--fam-accent); outline-offset: 1px; }
 .hub-small { font-size: 0.78rem; padding: 0.15rem 0.6rem; }
 .hub-services { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.4rem 0; }
 .hub-service { font-size: 0.9rem; cursor: pointer; }

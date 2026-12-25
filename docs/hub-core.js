@@ -17,6 +17,7 @@
     CAST_N: 6,           // first-billed cast named on a title page
     MAKERS_N: 3,         // creators/directors named on a title page
     BYLINE_N: 2,         // names after "by" under a title page's heading
+    BROWSE_PAGE: 50,     // titles the browse page adds at a time
   };
 
   const HUB_NAME = "Screen family";   // index.html's <title>
@@ -186,13 +187,73 @@
     return Array.from(names.values()).slice(0, n || CONSTS.BYLINE_N);
   }
 
+  // ---- the browse page: every unseen title, filtered, best first ----
+
+  const KINDS = { movie: "Films", tv: "Shows" };
+  // "At most this long", in minutes (an episode's length for a show); "over"
+  // is everything past the longest.
+  const LENGTHS = { 30: "30 minutes or less", 60: "1 hour or less", 100: "1 h 40 or less", 120: "2 hours or less", over: "Over 2 hours" };
+  // TMDb files shows under paired genres; films have them apart.
+  const SPLIT_GENRES = {
+    "Action & Adventure": ["Action", "Adventure"], "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"],
+    "War & Politics": ["War"], Kids: ["Family"],
+  };
+
+  function genresOf(t) {
+    const list = t && Array.isArray(t.genres) ? t.genres : [];
+    return Array.from(new Set(list.flatMap(g => SPLIT_GENRES[g] || [g])));
+  }
+
+  // "#browse&kind=movie&genre=Crime&length=120&decade=1990" -> the filters it
+  // names; null when the hash isn't the browse page's. A value that can't be
+  // right is dropped, so an old or mistyped link still opens the page.
+  function parseBrowse(hash) {
+    const q = new URLSearchParams(String(hash || "").replace(/^#/, ""));
+    if (!q.has("browse")) return null;
+    const f = {};
+    if (Object.hasOwn(KINDS, q.get("kind") || "")) f.kind = q.get("kind");
+    if (q.get("genre")) f.genre = q.get("genre").slice(0, 40);
+    if (Object.hasOwn(LENGTHS, q.get("length") || "")) f.length = q.get("length");
+    if (/^(18|19|20)[0-9]0$/.test(q.get("decade") || "")) f.decade = q.get("decade");
+    return f;
+  }
+
+  function browseHash(f) {
+    return "#" + ["browse"].concat(["kind", "genre", "length", "decade"].filter(k => f[k]).map(k => `${k}=${encodeURIComponent(f[k])}`)).join("&");
+  }
+
+  // The genres and decades to choose from: genres by name, decades newest first.
+  function browseOptions(scored) {
+    const genres = new Set(), decades = new Set();
+    for (const { title: t } of scored) {
+      for (const g of genresOf(t)) genres.add(g);
+      if (Number.isInteger(t.year) && t.year > 0) decades.add(String(Math.floor(t.year / 10) * 10));
+    }
+    return { genres: Array.from(genres).sort((a, b) => a.localeCompare(b)), decades: Array.from(decades).sort().reverse() };
+  }
+
+  // {items, noLength}: the titles that match, best first, and how many match
+  // everything but have no known length to compare.
+  function browse(scored, f) {
+    let noLength = 0;
+    const items = scored.filter(({ title: t }) => {
+      if (f.kind && t.kind !== f.kind) return false;
+      if (f.genre && !genresOf(t).includes(f.genre)) return false;
+      if (f.decade && Math.floor(t.year / 10) * 10 !== Number(f.decade)) return false;
+      if (!f.length) return true;
+      if (!(t.runtime_min > 0)) { noLength++; return false; }
+      return f.length === "over" ? t.runtime_min > 120 : t.runtime_min <= Number(f.length);
+    }).sort(byScore);
+    return { items, noLength };
+  }
+
   // The browser tab's title: the hub's own name at home (no title open).
   function pageTitle(name) {
     return name ? `${name} · ${HUB_NAME}` : HUB_NAME;
   }
 
   const API = {
-    CONSTS, titlePeople, byline, pageTitle, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
+    CONSTS, KINDS, LENGTHS, genresOf, parseBrowse, browseHash, browseOptions, browse, titlePeople, byline, pageTitle, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
     tonightPicks, servicesNudge, freshness, ageLabel, radarLists, localDay,
   };
   global.HubCore = API;
