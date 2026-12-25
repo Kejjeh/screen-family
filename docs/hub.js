@@ -120,6 +120,7 @@
     // must not close one opened while the data was still on its way.
     window.addEventListener("hashchange", () => { closeCard(); route(); });
     document.addEventListener("click", closeCardOnSamePage);
+    document.addEventListener("click", noteCardUse, true);
     route();
     await Promise.all([
       attempt("sites", async () => { S.sites = await getJson("sites.json"); }),
@@ -138,48 +139,62 @@
 
   // Draws again only what a source feeds, once it has loaded or failed. The
   // brain's data.json is 20 times the size of everything else, so on a slow
-  // connection the rest of the page is in use long before it lands: leave
-  // the parts it doesn't feed alone, with their focus and scroll position.
+  // connection the rest of the page is in use long before it lands.
   function arrived(name) {
     if (name === "brain") refreshCard();
-    const key = Family.titleFromHash(location.hash);
-    if (key) {
-      if (["brain", "names", "prices", "links"].includes(name)) keepPlace("title-view", () => renderTitle(key));
-      return;
-    }
-    renderFreshness();
-    if (["brain", "prices", "radar"].includes(name)) keepPlace("tonight", renderTonight);
-    if (["brain", "names"].includes(name) && !S.recentNamed) keepPlace("recent", renderRecent);
-    if (name === "sites") renderSites();
-    if (name === "prices") renderServices();
-    if (name === "names") renderFinder();
-    if (name === "links") search();   // results already on the page gain their badges
+    keepPlace(() => {
+      if (name === "links" && S.links) search();   // results already on the page gain their badges
+      const key = Family.titleFromHash(location.hash);
+      if (key) {
+        if (["brain", "names", "prices", "links"].includes(name)) renderTitle(key);
+        return;
+      }
+      renderFreshness();
+      if (["brain", "prices", "radar"].includes(name)) renderTonight();
+      if (["brain", "names"].includes(name) && !S.recentNamed) renderRecent();
+      if (name === "sites") renderSites();
+      if (name === "prices") renderServices();
+      if (name === "names") renderFinder();
+    });
   }
 
-  // Runs draw(), which rebuilds the element with this id (and maybe more),
-  // without disturbing whoever is using the page: a link, button or box in it
-  // that had the keyboard gets it back, and one elsewhere (a half-typed search)
-  // stays where it was on the screen when the page above it grows.
-  function keepPlace(id, draw) {
-    const el = document.getElementById(id);
+  // Runs draw(), which builds parts of the page again, without disturbing
+  // whoever is using it. A link, button or box that had the keyboard gets it
+  // back when it was drawn again; and if it was in view (a half-typed search),
+  // it stays where it was on the screen when the page above it grows.
+  function keepPlace(draw) {
     const was = document.activeElement;
     if (!was || was === document.body) { draw(); return; }
-    const inside = el.contains(was);
-    const top = was.getBoundingClientRect().top;
+    const part = was.closest("[id]");
+    const at = was.getBoundingClientRect();
     draw();
-    const now = !inside ? was : [...el.querySelectorAll("a, button, input")]
+    const now = was.isConnected ? was : part && [...part.querySelectorAll("a, button, input")]
       .find(x => x.tagName === was.tagName && x.href === was.href && x.value === was.value && x.textContent === was.textContent);
     if (!now) return;
-    if (inside) now.focus({ preventScroll: true });
-    const moved = now.getBoundingClientRect().top - top;
+    if (now !== was) now.focus({ preventScroll: true });
+    if (at.bottom <= 0 || at.top >= window.innerHeight) return;   // scrolled away from it: they're looking elsewhere
+    const moved = now.getBoundingClientRect().top - at.top;
     if (moved) window.scrollBy(0, moved);
   }
 
   // A card opened before the brain's data arrived doesn't know the title yet.
-  // Opening the key it already shows draws it again.
+  // Opening the key it already shows draws it again. That would undo what
+  // someone is doing in the card (a rating being saved, a biography opened
+  // up), so a card in use is left as it is until it's opened again.
   function refreshCard() {
     const card = document.querySelector("dialog.famcard[open]");
-    if (card && window.FamilyCard) FamilyCard.open(card.dataset.key);
+    if (!card || !window.FamilyCard) return;
+    const { key } = card.dataset;
+    if (S.cardInUse === key || card.querySelector(".famcard-body").contains(document.activeElement)) return;
+    FamilyCard.open(key);
+  }
+
+  // Remembers which card was last clicked in. A click elsewhere (one that
+  // opens a card, or closes it) forgets it. Runs before the card's own
+  // handlers, so a click that moves on to another card counts for the old one.
+  function noteCardUse(e) {
+    const body = e.target && e.target.closest ? e.target.closest(".famcard-body") : null;
+    S.cardInUse = body ? body.closest("dialog").dataset.key : null;
   }
 
   function route() {
@@ -325,7 +340,7 @@
           const picked = [...box.querySelectorAll("input:checked")].map(i => i.value);
           const match = S.services.filter(x => picked.includes(x.name)).flatMap(x => x.match);
           Family.setMyServices(picked, match);
-          keepPlace("services", renderHome);
+          keepPlace(renderHome);
         },
       }), ` ${s.name}`)));
     const note = my.source === "family"

@@ -21,7 +21,7 @@ function el(tag) {
     append(...c) { this.children.push(...c); },
     insertBefore(c) { this.children.unshift(c); return c; },
     replaceChildren(...c) { this.children = c; },
-    top: 0, getBoundingClientRect() { return { top: this.top }; },
+    top: 0, getBoundingClientRect() { return { top: this.top, bottom: this.top + 20 }; },
     get firstChild() { return this.children[0] || null; },
     querySelectorAll(sel) { return all(this).filter(c => sel.split(", ").includes(c.tagName)); },
     contains(e) { return e === this || all(this).includes(e); },
@@ -55,11 +55,18 @@ async function hub(hash, extra, saved, held = []) {
   const location = { hash: hash || "", pathname: "/screen-family/", origin: "https://x.test" };
   const document = {
     title: "Screen family", body: el("body"), createElement: el, createTextNode: (t) => ({ text: t }),
-    getElementById: (id) => (byId[id] = byId[id] || el(id)), querySelector: (sel) => (/famcard/.test(sel) ? page.openCard : null), addEventListener: listen(docOn),
+    querySelector: (sel) => (/famcard/.test(sel) ? page.openCard : null), addEventListener: listen(docOn),
   };
   const make = document.createElement;
-  document.createElement = (tag) => Object.assign(make(tag), { focus() { document.activeElement = this; } });
-  const window = { location, addEventListener: listen(winOn), scrollTo() {}, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
+  // The parts of index.html are the elements with an id; what's in none of them is off the page.
+  const wire = (e) => {
+    const part = () => Object.values(byId).find(p => p.contains(e)) || null;
+    Object.defineProperty(e, "isConnected", { get: () => !!part() });
+    return Object.assign(e, { closest: part, focus() { document.activeElement = this; } });
+  };
+  document.createElement = (tag) => wire(make(tag));
+  document.getElementById = (id) => (byId[id] = byId[id] || wire(make(id)));
+  const window = { location, addEventListener: listen(winOn), innerHeight: 800, scrollTo() {}, scrollBy(x, y) { page.scrolled += y; }, FamilyCard: { mount() {}, close() { page.closed++; }, open(key) { page.cards.push(key); } } };
   document.defaultView = window;
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
@@ -76,10 +83,11 @@ async function hub(hash, extra, saved, held = []) {
     some: () => { release(); return settle(); },
     arrive: (url) => { waits[url].go(); return settle(); },
     go(h) { location.hash = h; for (const fn of winOn.hashchange) fn(); },
+    clickOn(target) { for (const fn of docOn.click) fn({ button: 0, target }); },
     // A click on a card link to `h`, on this page unless `extra` says otherwise.
     click(h, extra) {
       const a = { pathname: location.pathname, hash: h };
-      for (const fn of docOn.click) fn(Object.assign({ button: 0, target: { closest: () => a } }, extra));
+      for (const fn of docOn.click) fn(Object.assign({ button: 0, target: { closest: (sel) => (sel === "dialog a[href]" ? a : null) } }, extra));
     },
   });
 }
@@ -229,19 +237,46 @@ test("a search typed before links.json arrives gains its badges", async () => {
   const results = () => text(p.document.getElementById("results"));
   assert.match(results(), /Alpha/);
   assert.doesNotMatch(results(), /On Aflix/);
+  const link = () => p.document.getElementById("results").querySelectorAll("a")[0];
+  const old = link();
+  old.focus();
   await p.arrive(LINKS);
   assert.match(results(), /On Aflix/);
+  assert.notEqual(link(), old);
+  assert.equal(p.document.activeElement, link(), "and the keyboard stays on the same result");
 });
 
-test("a card open when the brain arrives is drawn again; a closed one isn't opened", async () => {
-  const p = await hub("", null, null, [BRAIN]);
+test("search results gain their badges even when links.json lands on a title page", async () => {
+  const LINKS = "/screen-family/links.json";
+  const p = await hub("", { [LINKS]: { version: 1, titles: { "movie:550": { planner: "On Aflix" } } } }, null, [LINKS]);
   await p.some();
-  p.openCard = { dataset: { key: "movie:550" } };
-  await p.arrive(BRAIN);
-  assert.deepEqual(p.cards, ["movie:550"]);
+  p.document.getElementById("finder").value = "alpha";
+  p.document.getElementById("finder").on.input();
+  p.go("#title=movie:550");
+  await p.arrive(LINKS);
+  p.go("");
+  assert.match(text(p.document.getElementById("results")), /On Aflix/);
+});
+
+test("a card open when the brain arrives is drawn again, unless someone is using it", async () => {
+  // `use` runs with the open card's body before the brain arrives.
+  const cards = async (use) => {
+    const p = await hub("", null, null, [BRAIN]);
+    await p.some();
+    const body = { isConnected: true, getBoundingClientRect: () => ({ top: 0, bottom: 20 }), contains: (e) => e === body, closest: (sel) => (sel === "dialog" ? p.openCard : body) };
+    p.openCard = { dataset: { key: "movie:550" }, querySelector: () => body };
+    use(p, body);
+    await p.arrive(BRAIN);
+    return p.cards;
+  };
+  assert.deepEqual(await cards(() => {}), ["movie:550"]);
+  assert.deepEqual(await cards((p, body) => p.clickOn(body)), [], "a click in it: a rating, or More");
+  assert.deepEqual(await cards((p, body) => { p.document.activeElement = body; }), [], "the keyboard in it");
+  assert.deepEqual(await cards((p, body) => { p.clickOn(body); p.openCard.dataset.key = "person:1"; }), ["person:1"], "the click moved on to another card");
+  assert.deepEqual(await cards((p, body) => { p.clickOn(body); p.clickOn({ closest: () => null }); }), ["movie:550"], "closed and opened again");
   const q = await hub();
   await q.loaded();
-  assert.deepEqual(q.cards, []);
+  assert.deepEqual(q.cards, [], "a closed card isn't opened");
 });
 
 test("a search being typed stays put on the screen when the picks appear above it", async () => {
@@ -249,9 +284,21 @@ test("a search being typed stays put on the screen when the picks appear above i
   await p.some();
   const finder = p.document.getElementById("finder"), tonight = p.document.getElementById("tonight");
   Object.defineProperty(finder, "top", { get: () => 100 + tonight.children.length });
-  p.document.activeElement = finder;
+  finder.focus();
   const before = finder.top;
   await p.arrive(BRAIN);
   assert.ok(finder.top > before);
   assert.equal(p.scrolled, finder.top - before);
+});
+
+test("picks appearing never scroll away from someone who has left the search off screen", async () => {
+  for (const top of [-500, 900]) {   // above and below an 800 px window
+    const p = await hub("", PRICES, null, [BRAIN]);
+    await p.some();
+    const finder = p.document.getElementById("finder"), tonight = p.document.getElementById("tonight");
+    Object.defineProperty(finder, "top", { get: () => top + tonight.children.length });
+    finder.focus();
+    await p.arrive(BRAIN);
+    assert.equal(p.scrolled, 0);
+  }
 });
