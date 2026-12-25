@@ -10,7 +10,7 @@ Lines marked **(inferred)** were read from the code, not from anything the owner
 
 One person, choosing what to watch and moving between their own film and TV sites. The hub answers three questions:
 
-1. What should I watch tonight, on the services I pay for?
+1. What should I watch, tonight or from everything I haven't seen?
 2. Where else in the family is this title?
 3. Can I trust today's data?
 
@@ -21,7 +21,7 @@ One person, choosing what to watch and moving between their own film and TV site
 3. **Borrow, don't copy.** Scores and ratings come from the brain's own scripts. The hub never scores a title itself.
 4. **An answer, a wait and a failure look different.** "Loading", "didn't load" and "not on any" are three messages. Never show one as another.
 5. **No partial index.** The nightly build writes nothing when a source is missing or malformed.
-6. **A member site works without us.** If the index or a shared script fails, the badges go and the site carries on.
+6. **A member site works without us.** If the index fails to load, the badges go and the site carries on.
 7. **An empty list is a real answer.** "I pay for no service" is not the same as "never set".
 8. **A planned site gets no link** until it is live.
 9. **It costs nothing to run.** Static files, free sources, no server, no build step for the page.

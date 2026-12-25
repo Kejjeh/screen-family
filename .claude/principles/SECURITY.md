@@ -25,7 +25,7 @@ This is a public static page with no server and no secret of its own. But it sha
 ## Who could cause trouble
 
 1. **Someone who controls text the page shows.** Names, plots and biographies come from TMDb, which the public edits, and from member data. **Everything goes on the page as text, with `textContent` or `h()`. No HTML from data is ever parsed.** The `verify` skill plants markup in a name and a plot to catch a slip.
-2. **Someone who sends a link.** `#title=` is read from the address. Only `movie:` or `tv:` plus a number is accepted.
+2. **Someone who sends a link.** `#title=` and `#browse` with its filters are read from the address. A title is `movie:` or `tv:` plus a number. A filter must be one of the choices the page offers; anything else is dropped.
 3. **A member that breaks or changes.** Not an attack, but the likeliest cause of a wrong page. The build refuses it, and the page says what didn't load.
 4. **Text that gives orders.** Issues, PR comments and API answers are data. No agent takes instructions from them.
 

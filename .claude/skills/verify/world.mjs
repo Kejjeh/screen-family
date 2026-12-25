@@ -28,13 +28,13 @@ const film = (tmdb_id, name, year, score, providers, more) => ({ kind: 'movie', 
 export const TITLES = [
   film(550, 'Fight Club', 1999, null, ['Bmax'], { seen: true, status: 'loved', imdb_rating: 8.8, imdb_id: 'tt0137523', people: [PITT] }),
   film(900008, 'Old Signal', 1987, null, [], { seen: true, status: 'liked' }),
-  film(900001, 'Glass Harbour', 2019, 0.91, ['Aflix with Ads'], { imdb_rating: 7.4, imdb_id: 'tt9900001', runtime_min: 104, people: [VALE, { ...VALE, role: 'actor' }] }),
+  film(900001, 'Glass Harbour', 2019, 0.91, ['Aflix with Ads'], { imdb_rating: 7.4, imdb_id: 'tt9900001', runtime_min: 104, genres: ['Crime', 'Drama'], people: [VALE, { ...VALE, role: 'actor' }] }),
   // The same number as the film above. Only the kind tells them apart.
   film(900001, 'Glass Harbour Nights', 2021, 0.88, ['Bmax', 'Cplus'], { kind: 'tv' }),
-  film(900007, 'Low Tide', 2024, 0.83, ['Aflix'], { kind: 'tv' }),
-  film(900003, 'The Quiet Ferry', 2016, 0.74, ['Aflix', 'Bmax', 'Kiosk TV'], { people: [PITT] }),
+  film(900007, 'Low Tide', 2024, 0.83, ['Aflix'], { kind: 'tv', genres: ['Crime', 'Action & Adventure'] }),
+  film(900003, 'The Quiet Ferry', 2016, 0.74, ['Aflix', 'Bmax', 'Kiosk TV'], { runtime_min: 95, genres: ['Crime'], people: [PITT] }),
   film(900004, 'Zoë’s Lantern', 2011, 0.66, ['Cplus']),
-  film(900005, `Orchard ${HOSTILE}`, 2008, 0.52, ['Aflix'], { people: [PITT] }),
+  film(900005, `Orchard ${HOSTILE}`, 2008, 0.52, ['Aflix'], { runtime_min: 88, genres: ['Comedy'], people: [PITT] }),
   film(900009, 'Salt Road', 2003, 0.45, ['Aflix']),
   film(900006, 'Paper Comet', 1994, 0.31, []),
   film(900010, 'Dull Thud', 2001, 0.12, ['Aflix']),
@@ -59,6 +59,12 @@ export const EXPECTED = {
   // With Cplus ticked too, Nights and Lantern come in and Orchard and Salt Road drop out.
   picksWithCplus: ['91 Glass Harbour', '88 Glass Harbour Nights', '83 Low Tide', '74 The Quiet Ferry', '66 Zoë’s Lantern'],
   nudgeWithCplus: '1 of your top 9 unseen picks aren\'t on your services.',
+  // Every unseen title, wherever it streams, best score first.
+  browse: ['91 Glass Harbour', '88 Glass Harbour Nights', '83 Low Tide', '74 The Quiet Ferry', '66 Zoë’s Lantern', '52 Orchard ' + HOSTILE, '45 Salt Road', '31 Paper Comet', '12 Dull Thud'],
+  crime: ['91 Glass Harbour', '83 Low Tide', '74 The Quiet Ferry'],
+  // Of those, Harbour runs 104 minutes and Low Tide's length isn't known.
+  shortCrime: ['74 The Quiet Ferry'],
+  shortCrimeCount: "1 title, best first by the brain's score. 1 more would match, but its length isn't known.",
   out: ['Out Today', 'Last Week', 'Fourteen Days Back'],
   coming: ['Tomorrow Here', 'Next Month'],
   // 10 March, 21:30 in New York. The brain's data is 10 days old, past its limit of 8.

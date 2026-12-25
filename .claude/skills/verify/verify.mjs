@@ -121,17 +121,18 @@ async function visit(label, { hash = '', down = false, saved = null, rater, run 
 
 /* ---------- visit 1: everything is up ---------- */
 
-const ratings = {}; let refuse = false; const writes = [];
+const ratings = {}; let refuse = false; const writes = []; const people = [];
 const rater = {
   canWrite: () => true, titleStatus: (k) => ratings[k], personRating: (id) => ratings[id] || null,
   async setTitleStatus(key, word, name) { writes.push([key, word, name]); if (refuse) return { ok: false, reason: 'offline' }; ratings[key] = word; return { ok: true }; },
-  async setPersonRating() { return { ok: true }; },
+  async setPersonRating(id, name, word) { people.push([id, name, word]); ratings[id] = word; return { ok: true }; },
 };
 
 await visit('A visit with everything up', { rater, async run({ window, document, $, $$, text, click, link, type, until, quiet }) {
   const picks = () => $$('#tonight .hub-picks li').map((li) => `${text(li.querySelector('.fam-score'))} ${text(li.querySelector('a'))}`);
   const lines = (heading) => { const h = $$('#tonight h3').find((x) => text(x) === heading); return h ? [...h.nextElementSibling.querySelectorAll('a')].map(text) : null; };
   const card = () => $('dialog.famcard');
+  const pressed = () => $$('.famcard-rate-btn[aria-pressed="true"]').map(text);
   const titlePage = () => !$('#title-view').hidden && $('#home').hidden;
 
   await until('the home page finishes loading', () => picks().length && !/loading/i.test(text('main')));
@@ -165,6 +166,24 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   same('and the reset goes back', picks(), EXPECTED.picks);
   quiet('services');
 
+  const listed = () => $$('.hub-browse-list li').map((li) => `${text(li.querySelector('.fam-score'))} ${text(li.querySelector('a'))}`);
+  const filter = (name, value) => { const s = $$('.hub-filters label').find((l) => text(l).startsWith(name)).querySelector('select'); s.value = value; s.dispatchEvent(new window.Event('change', { bubbles: true })); };
+  click(link('#tonight', 'Browse all 9 unseen'));
+  await until('"Browse all" opens the browse page', () => !$('#browse-view').hidden && $('#home').hidden && listed().length);
+  same('with every unseen title, best first', listed(), EXPECTED.browse);
+  filter('Genre', 'Crime');
+  same('a genre narrows it', listed(), EXPECTED.crime);
+  filter('Length', '100');
+  same('a length narrows it again', listed(), EXPECTED.shortCrime);
+  same('and the count owns up to the title with no length', text('#browse-view [role="status"]'), EXPECTED.shortCrimeCount);
+  same('the address keeps the filters', window.location.hash, '#browse&genre=Crime&length=100');
+  window.location.hash = '#browse&kind=tv&genre=Adventure';
+  await until('an address opens with its filters on', () => JSON.stringify(listed()) === '["83 Low Tide"]');
+  click(link('.hub-browse-list', 'Low Tide'));
+  await until('a title there opens its card', () => card().open && text('.famcard-name') === 'Low Tide');
+  click('.famcard-close');
+  quiet('browse');
+
   document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', bubbles: true }));
   await until('"/" opens the Find box', () => $('.family-find-panel') && /two letters/.test(text('.family-find-results')));
   type('.family-find-panel input', 'glass');
@@ -191,9 +210,11 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   await until('a name in it opens the person', () => text('.famcard-name') === 'Brad Pitt');
   same('with their titles counted', $$('.famcard-fact').map(text), ['3 in your brain · 1 seen · 1 loved']);
   same('and your best unseen ones, best first', [...$('.famcard-list').querySelectorAll('button')].map(text), ['The Quiet Ferry', EXPECTED.picks[3].slice(3)]);
+  click(link('.famcard-rate-btns', 'Loved'));
+  await until('a person can be rated', () => text('.famcard-rate-note') === 'Saved: Loved');
+  same('under their own number', people, [[287, 'Brad Pitt', 'loved']]);
   click('.famcard-back');
   await until('Back returns to the film', () => text('.famcard-name') === 'Fight Club');
-  const pressed = () => $$('.famcard-rate-btn[aria-pressed="true"]').map(text);
   click(link('.famcard-rate-btns', 'Liked'));
   await until('a rating is saved', () => text('.famcard-rate-note') === 'Saved: Liked');
   refuse = true;
@@ -205,12 +226,18 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   check('its link to the page underneath closes the card', !card().open);
   quiet('cards');
 
-  window.history.go(-3);      // the browser's Back button, past three titles
+  window.history.go(-5);      // the browser's Back button, past three titles and two browse pages
   await until('home lists what was opened, newest first', () => !$('#home').hidden && text('#recent .hub-recent') === 'Fight Club 1999Glass Harbour Nights 2021Glass Harbour 2019');
   same('and the tab says home again', document.title, 'Screen family');
   click(link('#tonight', 'Low Tide'));
   await until('when TMDb fails the card says so and keeps the name', () => /Couldn't load the description from TMDb \(TMDb answered 500\)/.test(text('.famcard-error')) && text('.famcard-name') === 'Low Tide');
-  check('and can still rate', $$('.famcard-rate-btn').every((b) => !b.disabled));
+  same('an unrated title has no rating pressed', pressed(), []);
+  refuse = false;
+  click(link('.famcard-rate-btns', 'Loved'));
+  await until('and it can still be rated', () => text('.famcard-rate-note') === 'Saved: Loved');
+  click(link('.famcard-rate-btns', 'Clear'));
+  await until('and cleared', () => writes.length === 4 && !pressed().length);
+  same('as a show, not the film with its number', writes.slice(2), [['tv:900007', 'loved', 'Low Tide'], ['tv:900007', null, 'Low Tide']]);
   click('.famcard-close');
   click(link('#tonight', EXPECTED.picks[3].slice(3)));
   await until('a name with markup in it shows as text', () => /made-up plot <i/.test(text('.famcard-desc')));

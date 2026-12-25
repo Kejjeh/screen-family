@@ -13,9 +13,9 @@ The tests in `tests/` check functions, and drive `hub.js` on a small fake page t
 node .claude/skills/verify/verify.mjs
 ```
 
-It runs the real `build_links.py` on eleven invented titles, in a scratch folder. Then it boots `docs/index.html` with every script it names, on an invented evening in March 2031. It reads Tonight and the freshness strip, searches, ticks a service, opens title pages, title and person cards, rates, and goes back. A second visit is signed out with the brain and the planner down. Any console error or warning fails the step it happened in.
+It runs the real `build_links.py` on eleven invented titles, in a scratch folder. Then it boots `docs/index.html` with every script it names, on an invented evening in March 2031. It reads Tonight and the freshness strip, searches, ticks a service, filters the browse page, opens title pages, title and person cards, rates, and goes back. A second visit is signed out with the brain and the planner down. Any console error or warning fails the step it happened in.
 
-Pass: the last line is `VERIFY PASSED`. Exit 2 means jsdom or Python is missing; the message says what to install.
+Pass: the last line is `VERIFY PASSED`. Exit 2 means jsdom or Python is missing; the message says what to install. If jsdom itself refuses to start, Node is too old for it: use a current long-term release.
 
 When it fails, decide which of the two is wrong before editing either:
 
@@ -30,8 +30,9 @@ If your change adds a control or an address, add it to `world.mjs` and `verify.m
 
 ## 3. What step 1 cannot see
 
-- **Layout.** There is no CSS here. For a visible change, serve `docs/` under `/screen-family/` and open it in whatever real browser this session has, at 1440 and 375 wide. The live site after a merge is the fallback; say that is what you did.
+- **Layout.** There is no CSS here. For a visible change, serve `docs/` under `/screen-family/` and open it in whatever real browser this session has, at 1440 and 375 wide. If there is none, say layout wasn't checked, and look at the live site once the change is merged. Never merge in order to look.
 - **The brain's own scripts** (scorer, rater, sign-in). The page loads them from the brain site; here they are stand-ins with the same names. If the brain renames one, this still passes.
+- **Pictures.** jsdom doesn't ask for them, so a wrong poster address passes here. `npm test` checks the address.
 - **The member sites.** `family.js`, `family.css` and the card files are copied into each of them. A change here isn't done until their copies match.
 
 ## 4. Report
