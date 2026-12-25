@@ -45,7 +45,7 @@
 
   async function attempt(name, fn) {
     try { return await fn(); } catch (e) { S.errors[name] = e.message || String(e); return null; }
-    finally { renderFreshness(); }   // one slow source mustn't hide what the others did
+    finally { arrived(name); }   // one slow source mustn't hold up what the others feed
   }
 
   // Whether a source is still on its way: it has neither arrived nor failed.
@@ -134,7 +134,52 @@
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
       attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
-    route();
+  }
+
+  // Draws again only what a source feeds, once it has loaded or failed. The
+  // brain's data.json is 20 times the size of everything else, so on a slow
+  // connection the rest of the page is in use long before it lands: leave
+  // the parts it doesn't feed alone, with their focus and scroll position.
+  function arrived(name) {
+    if (name === "brain") refreshCard();
+    const key = Family.titleFromHash(location.hash);
+    if (key) {
+      if (["brain", "names", "prices", "links"].includes(name)) keepPlace("title-view", () => renderTitle(key));
+      return;
+    }
+    renderFreshness();
+    if (["brain", "prices", "radar"].includes(name)) keepPlace("tonight", renderTonight);
+    if (["brain", "names"].includes(name) && !S.recentNamed) keepPlace("recent", renderRecent);
+    if (name === "sites") renderSites();
+    if (name === "prices") renderServices();
+    if (name === "names") renderFinder();
+    if (name === "links") search();   // results already on the page gain their badges
+  }
+
+  // Runs draw(), which rebuilds the element with this id (and maybe more),
+  // without disturbing whoever is using the page: a link, button or box in it
+  // that had the keyboard gets it back, and one elsewhere (a half-typed search)
+  // stays where it was on the screen when the page above it grows.
+  function keepPlace(id, draw) {
+    const el = document.getElementById(id);
+    const was = document.activeElement;
+    if (!was || was === document.body) { draw(); return; }
+    const inside = el.contains(was);
+    const top = was.getBoundingClientRect().top;
+    draw();
+    const now = !inside ? was : [...el.querySelectorAll("a, button, input")]
+      .find(x => x.tagName === was.tagName && x.href === was.href && x.value === was.value && x.textContent === was.textContent);
+    if (!now) return;
+    if (inside) now.focus({ preventScroll: true });
+    const moved = now.getBoundingClientRect().top - top;
+    if (moved) window.scrollBy(0, moved);
+  }
+
+  // A card opened before the brain's data arrived doesn't know the title yet.
+  // Opening the key it already shows draws it again.
+  function refreshCard() {
+    const card = document.querySelector("dialog.famcard[open]");
+    if (card && window.FamilyCard) FamilyCard.open(card.dataset.key);
   }
 
   function route() {
@@ -233,13 +278,14 @@
 
   function renderRecent() {
     const el = document.getElementById("recent");
-    const recent = Family.recentTitles();
+    const recent = Family.recentTitles().slice(0, 10);
+    S.recentNamed = recent.every(r => nameOf(r.key));
     if (!recent.length) { el.replaceChildren(); el.hidden = true; return; }
     el.hidden = false;
     const clear = h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.clearRecent(); renderRecent(); } }, "Clear");
     el.replaceChildren(
       h("div", { class: "hub-row" }, h("h2", {}, "Recently opened"), clear),
-      h("ul", { class: "hub-recent" }, recent.slice(0, 10).map(r => {
+      h("ul", { class: "hub-recent" }, recent.map(r => {
         const n = nameOf(r.key);
         return h("li", {}, titleLink(r.key, n ? n.name : r.key), n && n.year ? h("span", { class: "fam-dim" }, ` ${n.year}`) : null);
       })),
@@ -264,11 +310,6 @@
     }
   }
 
-  function focusService(name) {
-    const box = [...document.getElementById("services").querySelectorAll("input")].find(i => i.value === name);
-    if (box) box.focus();
-  }
-
   function renderServices() {
     const el = document.getElementById("services");
     const head = h("h2", {}, "Your services");
@@ -280,14 +321,11 @@
     const box = h("div", { class: "hub-services" }, S.services.map(s => h("label", { class: "hub-service" },
       h("input", {
         type: "checkbox", value: s.name, checked: my.names.includes(s.name),
-        onchange: (e) => {
-          const focused = document.activeElement === e.target;
+        onchange: () => {
           const picked = [...box.querySelectorAll("input:checked")].map(i => i.value);
           const match = S.services.filter(x => picked.includes(x.name)).flatMap(x => x.match);
           Family.setMyServices(picked, match);
-          renderHome();
-          // renderHome() drew new boxes: keep the keyboard on this one.
-          if (focused) focusService(s.name);
+          keepPlace("services", renderHome);
         },
       }), ` ${s.name}`)));
     const note = my.source === "family"
@@ -301,26 +339,29 @@
 
   function renderFinder() {
     const input = document.getElementById("finder");
-    const results = document.getElementById("results");
     const note = document.getElementById("finder-note");
     if (!S.names) { note.textContent = S.errors.names ? `The family's title list didn't load (${S.errors.names}), so the finder is off.` : "Loading the index…"; return; }
     note.textContent = `${S.names.titles.length} titles indexed.`;
     input.disabled = false;
     if (input.dataset.wired) return;
     input.dataset.wired = "1";
-    input.addEventListener("input", () => {
-      results.replaceChildren();
-      if (Family.normalise(input.value).length < 2) return;
-      const hits = Family.searchNames(S.names, input.value, MAX_RESULTS);
-      for (const x of hits) {
-        const li = h("li", { class: "fam-card" },
-          titleLink(x.key, x.name), h("span", { class: "fam-dim" }, ` ${x.year || ""} · ${kindWord(Family.parseKey(x.key).kind)}`));
-        const row = Family.renderBadgeRow(document, Family.badgesFor(S.links, x.key, "hub"));
-        if (row) { row.firstChild.textContent = "On:"; li.appendChild(row); }
-        results.appendChild(li);
-      }
-      if (!hits.length) results.appendChild(h("li", { class: "fam-dim" }, "No title in the family matches that."));
-    });
+    input.addEventListener("input", search);
+  }
+
+  function search() {
+    const { value } = document.getElementById("finder");
+    const results = document.getElementById("results");
+    results.replaceChildren();
+    if (!S.names || Family.normalise(value).length < 2) return;
+    const hits = Family.searchNames(S.names, value, MAX_RESULTS);
+    for (const x of hits) {
+      const li = h("li", { class: "fam-card" },
+        titleLink(x.key, x.name), h("span", { class: "fam-dim" }, ` ${x.year || ""} · ${kindWord(Family.parseKey(x.key).kind)}`));
+      const row = Family.renderBadgeRow(document, Family.badgesFor(S.links, x.key, "hub"));
+      if (row) { row.firstChild.textContent = "On:"; li.appendChild(row); }
+      results.appendChild(li);
+    }
+    if (!hits.length) results.appendChild(h("li", { class: "fam-dim" }, "No title in the family matches that."));
   }
 
   // ---- one title ----
