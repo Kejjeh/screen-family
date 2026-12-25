@@ -20,10 +20,11 @@
 .hub-tonight h2, .hub-recent-box h2, .hub-services-box h2, .hub-title-card h2 { font: 700 1.15rem/1.2 var(--fam-display); margin: 0 0 0.5rem; }
 .hub-tonight h3 { font: 600 0.95rem/1.2 var(--fam-display); margin: 1.2rem 0 0.4rem; }
 .hub-picks { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; max-width: 44rem; }
-.hub-picks .fam-card { padding: 0.6rem 0.9rem; }
+.hub-picks .fam-card { padding: 0.6rem 0.9rem; display: flex; align-items: baseline; gap: 0.5rem; }
+.hub-picks .hub-stremio { margin-left: auto; padding: 0.35rem 0 0.35rem 0.6rem; color: var(--fam-accent); font-size: 0.88rem; }
+.hub-title-card .hub-play { display: inline-block; text-decoration: none; background: var(--fam-accent); border-color: var(--fam-accent); color: var(--fam-bg); }
 .hub-picks a, .hub-recent a, .hub-coming a, .hub-results a { color: var(--fam-text); font-weight: 600; }
-.hub-nudge { font-size: 0.88rem; }
-.hub-nudge a, .hub-title-view a { color: var(--fam-accent); }
+.hub-title-view a { color: var(--fam-accent); }
 .hub-coming, .hub-recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; font-size: 0.9rem; }
 .hub-row { display: flex; align-items: center; gap: 0.8rem; }
 .hub-row h2 { margin: 0; }

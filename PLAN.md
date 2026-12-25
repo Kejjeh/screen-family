@@ -1,6 +1,6 @@
 # screen-family: plan
 
-Status: **v1 built (2026-12-08).** The open questions below were answered
+Status: **v2 built (2026-12-08); this is the v1 plan.** The open questions below were answered
 with defaults the owner can override; see [DECISIONS.md](DECISIONS.md).
 
 ## Goal

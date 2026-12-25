@@ -1,7 +1,7 @@
 /* hub.js: the family's home page, one page per title (#title=kind:id), and a
  * page to browse every unseen title (#browse).
  *
- * Home: how fresh each site's data is, tonight's best picks on your services,
+ * Home: how fresh each site's data is, tonight's best unseen titles,
  * the titles you opened recently, every site in the family, the services you
  * pay for (one setting for every family site) and a finder.
  * Title page: everything the family knows about one title.
@@ -204,30 +204,12 @@
       return;
     }
     if (!S.scored.length) { el.replaceChildren(h("p", { class: "fam-dim" }, S.errors.brain || "No unseen titles to pick from.")); return; }
-    const my = mine();
-    const head = h("div", { class: "hub-row" }, h("h2", {}, "Tonight on your services"),
-      h("a", { class: "hub-more", href: HubCore.browseHash({}) }, `Browse all ${S.scored.length.toLocaleString()} unseen`));
-    if (!S.services.length) {
-      el.replaceChildren(head, h("p", { class: "fam-dim" }, noServices()));
-      return;
-    }
-    if (!my.names.length) {
-      el.replaceChildren(head, h("p", { class: "fam-dim" }, "You haven't said which services you pay for. Pick them under Your services below."));
-      return;
-    }
-    const picks = HubCore.tonightPicks(S.scored, my, S.services);
-    const list = h("ol", { class: "hub-picks" }, picks.map(x => h("li", { class: "fam-card" },
-      h("span", { class: "fam-score" }, pct(x.score)), " ",
-      titleLink(keyOf(x.title), x.title.name),
-      h("span", { class: "fam-dim" }, ` ${x.title.year || ""} · ${kindWord(x.title.kind)} · on ${x.on.join(", ")}`))));
-    const nudge = HubCore.servicesNudge(S.scored, my, S.services);
-    const kids = [head, h("p", { class: "fam-dim" }, `Your best unseen picks on ${my.names.join(", ")}, by the brain's score.`)];
-    kids.push(picks.length ? list : h("p", { class: "fam-dim" }, "Nothing unseen streams on your services right now."));
-    if (nudge.missing > 0) {
-      const p = h("p", { class: "hub-nudge" }, `${nudge.missing} of your top ${nudge.total} unseen picks aren't on your services.`);
-      if (nudge.best) p.append(` ${nudge.best.name} carries ${nudge.best.count} of them. `, h("a", { href: PLANNER }, "Compare services in the planner"));
-      kids.push(p);
-    }
+    const kids = [
+      h("div", { class: "hub-row" }, h("h2", {}, "Tonight"),
+        h("a", { class: "hub-more", href: HubCore.browseHash({}) }, `Browse all ${S.scored.length.toLocaleString()} unseen`)),
+      h("p", { class: "fam-dim" }, "Your best unseen titles, by the brain's score."),
+      h("ol", { class: "hub-picks" }, HubCore.tonightPicks(S.scored).map(x => pickItem(x))),
+    ];
     const { out, coming } = HubCore.radarLists(S.radar, HubCore.localDay(new Date()));
     kids.push(...radarSection("Just out", out), ...radarSection("Coming up", coming));
     el.replaceChildren(...kids);
@@ -294,16 +276,16 @@
           const picked = [...box.querySelectorAll("input:checked")].map(i => i.value);
           const match = S.services.filter(x => picked.includes(x.name)).flatMap(x => x.match);
           Family.setMyServices(picked, match);
-          renderHome();
-          // renderHome() drew new boxes: keep the keyboard on this one.
+          renderServices();
+          // That drew new boxes: keep the keyboard on this one.
           if (focused) focusService(s.name);
         },
       }), ` ${s.name}`)));
     const note = my.source === "family"
-      ? "Saved in this browser for every family site: the brain's filters, Tonight and the planner use it."
+      ? "Saved in this browser for every family site: the brain's filters and the planner use it."
       : "Not set yet, so the family uses the planner's list. Tick what you pay for and every family site will use it.";
     const reset = my.source === "family"
-      ? h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.setMyServices(null); renderHome(); } }, "Use the planner's list")
+      ? h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.setMyServices(null); renderServices(); } }, "Use the planner's list")
       : null;
     el.replaceChildren(head, box, h("p", { class: "fam-dim hub-small" }, note, " ", reset));
   }
@@ -362,7 +344,7 @@
 
     const grow = (n) => {
       const from = list.children.length;
-      list.append(...items.slice(from, from + n).map(x => browseItem(x, f.genre)));
+      list.append(...items.slice(from, from + n).map(x => pickItem(x, f.genre)));
       const left = items.length - list.children.length;
       more.hidden = left <= 0;
       more.textContent = `Show ${Math.min(left, PAGE)} more`;
@@ -404,13 +386,21 @@
     draw(Number.isInteger(shown) && shown > PAGE ? shown : PAGE);
   }
 
-  // `genre`, when filtered on, is named first: a title can have more than 3.
-  function browseItem({ title: t, score }, genre) {
+  // Opens the title in Stremio; nothing when its IMDb id isn't known.
+  function stremioLink(t, label, cls) {
+    const href = HubCore.stremioUrl(t);
+    return href ? h("a", { href, class: cls, "aria-label": `Open ${t.name} in Stremio` }, label) : null;
+  }
+
+  // One title in a list, tonight's or the browse page's. `genre`, when
+  // filtered on, is named first: a title can have more than 3.
+  function pickItem({ title: t, score }, genre) {
     const genres = HubCore.genresOf(t).sort((a, b) => (b === genre) - (a === genre));
     const facts = [t.year, kindWord(t.kind), genres.slice(0, 3).join(", "),
       t.runtime_min ? `${t.runtime_min} min` : null, t.imdb_rating ? `IMDb ${t.imdb_rating}` : null];
-    return h("li", { class: "fam-card" }, h("span", { class: "fam-score" }, pct(score)), " ", titleLink(keyOf(t), t.name),
-      h("span", { class: "fam-dim" }, ` ${facts.filter(Boolean).join(" · ")}`));
+    return h("li", { class: "fam-card" }, h("span", { class: "fam-score" }, pct(score)),
+      h("span", {}, titleLink(keyOf(t), t.name), h("span", { class: "fam-dim" }, ` ${facts.filter(Boolean).join(" · ")}`)),
+      stremioLink(t, "Stremio", "hub-stremio"));
   }
 
   // ---- one title ----
@@ -467,12 +457,12 @@
     el.replaceChildren(back, h("article", { class: "fam-card hub-title-card" },
       h("h1", { class: "hub-title" }, t.name),
       h("p", { class: "fam-dim" }, [t.year, kindWord(t.kind), (t.genres || []).slice(0, 3).join(", "), by.length ? `by ${by.join(", ")}` : null].filter(Boolean).join(" · ")),
+      h("p", { class: "hub-actions" }, stremioLink(t, "Open in Stremio", "fam-chip hub-play"), " ", rate, " ", share),
       facts,
       h("h2", {}, "Open it on"),
       h("ul", { class: "hub-open" }, sites),
       h("h2", {}, "Elsewhere on the web"),
-      h("ul", { class: "hub-open" }, HubCore.externalLinks(t).map(l => h("li", {}, h("a", { href: l.href, rel: "noopener", target: "_blank" }, l.label)))),
-      h("p", {}, rate, " ", share)));
+      h("ul", { class: "hub-open" }, HubCore.externalLinks(t).map(l => h("li", {}, h("a", { href: l.href, rel: "noopener", target: "_blank" }, l.label))))));
   }
 
   window.addEventListener("DOMContentLoaded", load);

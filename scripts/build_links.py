@@ -16,7 +16,7 @@ Sources (paths or https URLs):
              {"version": 1, "site": SITE, "titles": {key: label}}
 
 Also writes docs/names.json, the names behind those keys for the family's
-Find box (about 100 KB, so no site has to load the brain's whole data.json
+Find box (about 70 KB compressed, so no site has to load the brain's whole data.json
 to search): {"version": 1, "titles": [["movie:550", "Fight Club", 1999]]}.
 
 Fails loud (exit 1, nothing written) when any source is missing, empty or

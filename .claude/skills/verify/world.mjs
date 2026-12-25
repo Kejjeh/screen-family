@@ -31,7 +31,7 @@ export const TITLES = [
   film(900001, 'Glass Harbour', 2019, 0.91, ['Aflix with Ads'], { imdb_rating: 7.4, imdb_id: 'tt9900001', runtime_min: 104, genres: ['Crime', 'Drama'], people: [VALE, { ...VALE, role: 'actor' }] }),
   // The same number as the film above. Only the kind tells them apart.
   film(900001, 'Glass Harbour Nights', 2021, 0.88, ['Bmax', 'Cplus'], { kind: 'tv' }),
-  film(900007, 'Low Tide', 2024, 0.83, ['Aflix'], { kind: 'tv', genres: ['Crime', 'Action & Adventure'] }),
+  film(900007, 'Low Tide', 2024, 0.83, ['Aflix'], { kind: 'tv', imdb_id: 'tt9900007', genres: ['Crime', 'Action & Adventure'] }),
   film(900003, 'The Quiet Ferry', 2016, 0.74, ['Aflix', 'Bmax', 'Kiosk TV'], { runtime_min: 95, genres: ['Crime'], people: [PITT] }),
   film(900004, 'Zoë’s Lantern', 2011, 0.66, ['Cplus']),
   film(900005, `Orchard ${HOSTILE}`, 2008, 0.52, ['Aflix'], { runtime_min: 88, genres: ['Comedy'], people: [PITT] }),
@@ -52,15 +52,11 @@ export const RADAR = { items: [
 
 export const EXPECTED = {
   indexed: TITLES.length,          // 11: the build must keep the film and the show with one number
-  // Unseen and on Aflix (or its alias), best score first, five at most: Dull Thud is sixth.
-  picks: ['91 Glass Harbour', '83 Low Tide', '74 The Quiet Ferry', '52 Orchard ' + HOSTILE, '45 Salt Road'],
-  // Nine unseen. Not on Aflix: Nights (Bmax, Cplus), Lantern (Cplus), Comet (nowhere).
-  nudge: '3 of your top 9 unseen picks aren\'t on your services. Cplus carries 2 of them.',
-  // With Cplus ticked too, Nights and Lantern come in and Orchard and Salt Road drop out.
-  picksWithCplus: ['91 Glass Harbour', '88 Glass Harbour Nights', '83 Low Tide', '74 The Quiet Ferry', '66 Zoë’s Lantern'],
-  nudgeWithCplus: '1 of your top 9 unseen picks aren\'t on your services.',
-  // Every unseen title, wherever it streams, best score first.
+  // Every unseen title, wherever it streams, best score first. Tonight has the first five.
   browse: ['91 Glass Harbour', '88 Glass Harbour Nights', '83 Low Tide', '74 The Quiet Ferry', '66 Zoë’s Lantern', '52 Orchard ' + HOSTILE, '45 Salt Road', '31 Paper Comet', '12 Dull Thud'],
+  picks: ['91 Glass Harbour', '88 Glass Harbour Nights', '83 Low Tide', '74 The Quiet Ferry', '66 Zoë’s Lantern'],
+  // Only two of the five have an IMDb id: a film opens on its streams, a show on its episodes.
+  stremio: ['stremio:///detail/movie/tt9900001/tt9900001', 'stremio:///detail/series/tt9900007'],
   crime: ['91 Glass Harbour', '83 Low Tide', '74 The Quiet Ferry'],
   // Of those, Harbour runs 104 minutes and Low Tide's length isn't known.
   shortCrime: ['74 The Quiet Ferry'],

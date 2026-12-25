@@ -140,6 +140,18 @@ test("without the planner's services a title page says so, never \"Not on any\""
   assert.match(view(up), /Not on any/);
 });
 
+test("tonight needs no streaming service, and opens each title in Stremio", async () => {
+  const titles = [["movie", 1, "tt0000001"], ["tv", 2, "tt0000002"], ["movie", 3, null]].map(([kind, tmdb_id, imdb_id]) => ({ kind, tmdb_id, imdb_id, name: `T${tmdb_id}`, seen: false, providers: [] }));
+  const p = await hub("", { "/tv-and-movies-site/data.json": { titles } });   // the planner is down
+  await p.loaded();
+  const links = p.document.getElementById("tonight").querySelectorAll("a").map(text);
+  assert.deepEqual(links, ["Browse all 3 unseen", "T1", "Stremio", "T2", "Stremio", "T3"]);
+  p.go("#title=tv:2");
+  assert.match(text(p.document.getElementById("title-view")), /Open in Stremio/);
+  p.go("#title=movie:3");
+  assert.doesNotMatch(text(p.document.getElementById("title-view")), /Stremio/);
+});
+
 test("ticking a service keeps the keyboard on its box", async () => {
   const p = await hub("", PRICES);
   await p.loaded();
