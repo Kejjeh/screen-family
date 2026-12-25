@@ -165,3 +165,14 @@ test("your saved services still answer when the planner is down", async () => {
   assert.match(await view(["Aflix"]), /Your servicesNot on any/);
   assert.match(await view(["Bflix", "Bflix Plus"]), /Your servicesBflix Plus/);
 });
+
+test("the hub lists what's just out apart from what's coming up, and no empty heading", async () => {
+  const radar = (...dates) => Object.assign({ "/tv-and-movies-site/radar.json": { items: dates.map(d => ({ name: `on ${d}`, date: d, kind: "movie", tmdb_id: 550 })) } }, PRICES);
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, "0")).join("-"); };
+  const tonight = async (...dates) => { const p = await hub("", radar(...dates)); await p.loaded(); return text(p.document.getElementById("tonight")); };
+  const both = await tonight(day(-4), day(-3), day(-2), day(-1), day(30));
+  assert.match(both, new RegExp(`Just out.*on ${day(-1)}.*on ${day(-4)}.*Coming up.*on ${day(30)}`));
+  const future = await tonight(day(30));
+  assert.match(future, /Coming up/);
+  assert.doesNotMatch(future, /Just out/);
+});

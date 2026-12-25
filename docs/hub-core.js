@@ -12,8 +12,8 @@
   const CONSTS = {
     TONIGHT_N: 5,        // picks shown in "Tonight on your services"
     NUDGE_TOP: 20,       // "of your top 20 unseen picks, N aren't on your services"
-    RADAR_BACK_DAYS: 14, // radar items this recent still show
-    RADAR_N: 4,
+    RADAR_BACK_DAYS: 14, // radar items this recent are "Just out"
+    RADAR_N: 4,          // most titles in each of "Just out" and "Coming up"
     CAST_N: 6,           // first-billed cast named on a title page
     MAKERS_N: 3,         // creators/directors named on a title page
     BYLINE_N: 2,         // names after "by" under a title page's heading
@@ -131,16 +131,21 @@
     return `${days} days ago`;
   }
 
-  // The brain's radar items from RADAR_BACK_DAYS ago onward, soonest first.
-  // `today` is "YYYY-MM-DD" in local time.
-  function upcoming(radar, today, n) {
-    const items = radar && Array.isArray(radar.items) ? radar.items : [];
+  // The brain's radar in two lists, each at most n long: `out`, dated today or
+  // up to RADAR_BACK_DAYS ago, newest first, and `coming`, dated after today,
+  // soonest first. `today` is "YYYY-MM-DD" in local time.
+  function radarLists(radar, today, n) {
+    const max = n || CONSTS.RADAR_N;
     const from = new Date(`${today}T00:00:00Z`);
     from.setUTCDate(from.getUTCDate() - CONSTS.RADAR_BACK_DAYS);
     const cut = from.toISOString().slice(0, 10);
-    return items.filter(x => x && typeof x.date === "string" && x.date >= cut && typeof x.name === "string")
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, n || CONSTS.RADAR_N);
+    const items = (radar && Array.isArray(radar.items) ? radar.items : [])
+      .filter(x => x && typeof x.date === "string" && x.date >= cut && typeof x.name === "string")
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      out: items.filter(x => x.date <= today).reverse().slice(0, max),
+      coming: items.filter(x => x.date > today).slice(0, max),
+    };
   }
 
   function localDay(d) {
@@ -188,7 +193,7 @@
 
   const API = {
     CONSTS, titlePeople, byline, pageTitle, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
-    tonightPicks, servicesNudge, freshness, ageLabel, upcoming, localDay,
+    tonightPicks, servicesNudge, freshness, ageLabel, radarLists, localDay,
   };
   global.HubCore = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
