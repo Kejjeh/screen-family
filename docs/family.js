@@ -155,9 +155,10 @@
   }
 
   // The ways people type a name with punctuation inside it: "Spider-Man" is
-  // "spiderman" or "spider man".
+  // "spiderman" or "spider man". An apostrophe never splits a word: "O'Brien"
+  // read as "o brien" would match "Waterloo Bridge" from "o'bri".
   function spellings(s) {
-    return [normalise(s), normalise(String(s || "").normalize("NFKD").replace(/[^\p{L}\p{M}\p{N}]+/gu, " "))];
+    return [normalise(s), normalise(String(s || "").normalize("NFKD").replace(/['\u2018\u2019]/g, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " "))];
   }
 
   // Titles whose name contains the query: names starting with it first, then

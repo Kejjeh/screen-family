@@ -158,12 +158,14 @@ test("searchNames: a name with punctuation inside it is found however it's typed
   const names = { version: 1, titles: [
     ["movie:1", "The Elephant Man", 1980], ["movie:2", "Ant-Man", 2015], ["movie:3", "Spider-Man", 2002],
     ["movie:4", "Fahrenheit 9/11", 2004], ["movie:5", "Ocean's Eleven", 2001], ["movie:6", "The Rock", 1996],
+    ["movie:7", "Waterloo Bridge", 1940], ["tv:8", "Conan O\u2019Brien", 1993],
   ] };
   const find = (q) => F.searchNames(names, q).map(x => x.name);
   for (const q of ["spider man", "Spider-Man", "spiderman"]) assert.deepEqual(find(q), ["Spider-Man"], q);
   for (const q of ["fahrenheit 9 11", "fahrenheit 911", "9/11"]) assert.deepEqual(find(q), ["Fahrenheit 9/11"], q);
   for (const q of ["oceans eleven", "ocean's eleven"]) assert.deepEqual(find(q), ["Ocean's Eleven"], q);
   assert.deepEqual(find("ant man"), ["Ant-Man", "The Elephant Man"]);
+  for (const q of ["O'Bri", "O\u2019Bri"]) assert.deepEqual(find(q), ["Conan O\u2019Brien"], q);
   assert.deepEqual(find("her"), [], "words never run together: not The Rock");
   assert.deepEqual(find("--"), []);
 });
