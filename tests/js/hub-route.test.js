@@ -378,9 +378,10 @@ test("browse: filters come from the link, change it, and only open titles that m
   p.go("#browse");   // Back, to the entry that remembers how far the list went
   assert.equal(names().length, 60);
   genre.value = "";
+  p.scrollTo(300);
   view.querySelectorAll("select")[1].on.change();
   assert.equal(names().length, 50, "a new filter starts at the top");
-  assert.equal(p.history.state, null, "and forgets how far the old list went");
+  assert.deepEqual({ ...p.history.state }, { y: 300 }, "the entry forgets how far the old list went, but not the place on the page");
   p.go("");
   assert.equal(view.hidden, true);
   assert.equal(p.document.title, "Screen family");
@@ -423,6 +424,19 @@ test("someone who starts scrolling during a reload keeps their own place", async
   p.height = 5000;
   await p.arrive(BRAIN);
   assert.equal(p.y(), 300);
+});
+
+test("a new filter during a reload gives up the place the old list had", async () => {
+  const radar = "/tv-and-movies-site/radar.json";
+  const p = await hub("#browse", { [radar]: { items: [] } }, null, [radar], { y: 900, shown: 100 }, 300);
+  await p.some();   // the brain is in, so the filters are; one file is still on its way
+  assert.equal(p.y(), 300, "as far as the short page goes");
+  const kind = p.document.getElementById("browse-view").querySelectorAll("select")[0];
+  kind.value = "movie"; kind.on.change();
+  assert.deepEqual({ ...p.history.state }, { y: 300 }, "the entry holds the place they are at now");
+  p.height = 5000;
+  await p.arrive(radar);
+  assert.equal(p.y(), 300, "the last file doesn't pull the new list to the old one's place");
 });
 
 test("the place is remembered in the history entry, next to how far a list went, and a new page starts at its top", async () => {

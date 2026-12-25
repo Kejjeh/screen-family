@@ -154,7 +154,7 @@
     let timer = null;
     window.addEventListener("scroll", () => { clearTimeout(timer); timer = setTimeout(savePlace, 120); }, { passive: true });
     document.addEventListener("click", savePlace, true);   // before a link leaves this entry
-    window.addEventListener("pagehide", savePlace);
+    window.addEventListener("pagehide", savePlace);   // kept when the page is left for another one; Chrome drops it on a reload
     // Someone who starts moving the page has chosen their own place.
     for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { S.wantY = null; }, { passive: true });
   }
@@ -480,6 +480,12 @@
         if (select.value) f[key] = select.value; else delete f[key];
         history.replaceState(null, "", HubCore.browseHash(f));   // the link to share, without a step back per filter
         draw(PAGE);
+        // The entry forgot how far the old list went. It must not forget the
+        // place on the page: only a scroll stores that again, and a reload
+        // can come first. A place still on its way back after a reload was
+        // the old list's, so the new list gives it up.
+        S.wantY = null;
+        savePlace();
       } }, h("option", { value: "" }, "Any"), options.map(([value, text]) => h("option", { value }, text)));
       select.value = f[key] || "";
       return h("label", {}, h("span", { class: "fam-dim" }, label), select);
