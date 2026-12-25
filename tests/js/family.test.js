@@ -154,6 +154,20 @@ test("searchNames: prefix matches first, then shorter, accents ignored", () => {
   assert.equal(F.searchNames(NAMES, "ar", 1).length, 1);
 });
 
+test("searchNames: a name with punctuation inside it is found however it's typed", () => {
+  const names = { version: 1, titles: [
+    ["movie:1", "The Elephant Man", 1980], ["movie:2", "Ant-Man", 2015], ["movie:3", "Spider-Man", 2002],
+    ["movie:4", "Fahrenheit 9/11", 2004], ["movie:5", "Ocean's Eleven", 2001], ["movie:6", "The Rock", 1996],
+  ] };
+  const find = (q) => F.searchNames(names, q).map(x => x.name);
+  for (const q of ["spider man", "Spider-Man", "spiderman"]) assert.deepEqual(find(q), ["Spider-Man"], q);
+  for (const q of ["fahrenheit 9 11", "fahrenheit 911", "9/11"]) assert.deepEqual(find(q), ["Fahrenheit 9/11"], q);
+  for (const q of ["oceans eleven", "ocean's eleven"]) assert.deepEqual(find(q), ["Ocean's Eleven"], q);
+  assert.deepEqual(find("ant man"), ["Ant-Man", "The Elephant Man"]);
+  assert.deepEqual(find("her"), [], "words never run together: not The Rock");
+  assert.deepEqual(find("--"), []);
+});
+
 test("loadNames never throws and checks the shape", async () => {
   assert.deepEqual(await F.loadNames(async () => ({ ok: true, json: async () => NAMES })), NAMES);
   assert.equal(await F.loadNames(async () => { throw new Error("x"); }), null);

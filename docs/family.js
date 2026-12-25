@@ -154,18 +154,24 @@
       .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
   }
 
+  // The ways people type a name with punctuation inside it: "Spider-Man" is
+  // "spiderman" or "spider man".
+  function spellings(s) {
+    return [normalise(s), normalise(String(s || "").normalize("NFKD").replace(/[^\p{L}\p{M}\p{N}]+/gu, " "))];
+  }
+
   // Titles whose name contains the query: names starting with it first, then
   // shorter names, then newer. [{key, name, year}], at most `limit`.
   function searchNames(names, query, limit) {
-    const q = normalise(query);
-    if (!isNames(names) || q.length < 2) return [];
+    if (!isNames(names) || normalise(query).length < 2) return [];
+    const qs = spellings(query);
     const hits = [];
     for (const row of names.titles) {
       if (!Array.isArray(row) || !KEY_RE.test(row[0]) || typeof row[1] !== "string") continue;
-      const n = normalise(row[1]);
-      const at = n.indexOf(q);
-      if (at < 0) continue;
-      hits.push({ key: row[0], name: row[1], year: typeof row[2] === "number" ? row[2] : null, starts: at === 0, len: n.length });
+      const ns = spellings(row[1]);
+      const found = (test) => ns.some(n => qs.some(q => test(n, q)));
+      if (!found((n, q) => n.includes(q))) continue;
+      hits.push({ key: row[0], name: row[1], year: typeof row[2] === "number" ? row[2] : null, starts: found((n, q) => n.startsWith(q)), len: ns[0].length });
     }
     hits.sort((a, b) => (a.starts === b.starts ? 0 : a.starts ? -1 : 1) || a.len - b.len || (b.year || 0) - (a.year || 0));
     return hits.slice(0, limit || FIND_MAX).map(({ key, name, year }) => ({ key, name, year }));
