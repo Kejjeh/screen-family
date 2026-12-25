@@ -16,7 +16,10 @@
     RADAR_N: 4,
     CAST_N: 6,           // first-billed cast named on a title page
     MAKERS_N: 3,         // creators/directors named on a title page
+    BYLINE_N: 2,         // names after "by" under a title page's heading
   };
+
+  const HUB_NAME = "Screen family";   // index.html's <title>
 
   const SEEN_LABELS = {
     loved: "You loved it", liked: "You liked it", ok: "Seen", started: "Started",
@@ -160,8 +163,26 @@
     return out;
   }
 
+  // The names after "by" under a title: its creators and directors in the
+  // brain's order, one entry per person (a creator who also directs is listed
+  // under both roles).
+  function byline(t, n) {
+    const names = new Map();
+    for (const p of Array.isArray(t && t.people) ? t.people : []) {
+      if (!p || !p.name || (p.role !== "director" && p.role !== "creator")) continue;
+      const who = p.id === null || p.id === undefined ? p.name : p.id;
+      if (!names.has(who)) names.set(who, p.name);
+    }
+    return Array.from(names.values()).slice(0, n || CONSTS.BYLINE_N);
+  }
+
+  // The browser tab's title: the hub's own name at home (no title open).
+  function pageTitle(name) {
+    return name ? `${name} · ${HUB_NAME}` : HUB_NAME;
+  }
+
   const API = {
-    CONSTS, titlePeople, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
+    CONSTS, titlePeople, byline, pageTitle, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
     tonightPicks, servicesNudge, freshness, ageLabel, upcoming, localDay,
   };
   global.HubCore = API;

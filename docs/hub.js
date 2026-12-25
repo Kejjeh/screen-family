@@ -76,6 +76,19 @@
     });
   }
 
+  function closeCard() {
+    if (window.FamilyCard) FamilyCard.close();
+  }
+
+  // The card's "Title page" link, clicked on that same title page, changes no
+  // hash, so no hashchange closes the card. Ctrl/Cmd/Shift-click opens a new
+  // tab and leaves this one alone.
+  function closeCardOnSamePage(e) {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = e.target && e.target.closest ? e.target.closest("dialog a[href]") : null;
+    if (a && a.pathname === location.pathname && a.hash && a.hash === location.hash) closeCard();
+  }
+
   // ---- loading ----
 
   async function loadBrain() {
@@ -96,7 +109,10 @@
   async function load() {
     Family.mountFamilyBar(document, "hub");
     mountCard();
-    window.addEventListener("hashchange", route);
+    // Only a move to another page closes the card: the route() after loading
+    // must not close one opened while the data was still on its way.
+    window.addEventListener("hashchange", () => { closeCard(); route(); });
+    document.addEventListener("click", closeCardOnSamePage);
     route();
     await Promise.all([
       attempt("sites", async () => { S.sites = await getJson("sites.json"); }),
@@ -126,6 +142,7 @@
     } else {
       view.hidden = true;
       home.hidden = false;
+      document.title = HubCore.pageTitle(null);
       renderHome();
     }
   }
@@ -296,6 +313,7 @@
     if (!x) {
       const n = nameOf(key);
       const still = !S.data && !S.errors.brain;
+      document.title = HubCore.pageTitle(n ? n.name : key);
       el.replaceChildren(back, h("div", { class: "fam-card" },
         h("h1", { class: "hub-title" }, n ? n.name : key),
         h("p", { class: "fam-dim" }, still ? "Loading what the family knows…"
@@ -304,7 +322,7 @@
       return;
     }
     const t = x.title;
-    document.title = `${t.name} · Screen family`;
+    document.title = HubCore.pageTitle(t.name);
     const my = mine();
     const on = HubCore.servicesOn(t, my, S.services);
     const tracked = S.services.filter(s => s.match.some(m => (t.providers || []).includes(m))).map(s => s.name);
@@ -322,7 +340,7 @@
       peopleRow(named.makers.every(p => p.role === "director") ? "Directed by" : "Made by", named.makers),
       peopleRow("Starring", named.cast));
     const rate = h("button", { type: "button", class: "fam-chip", "data-fam-title": key }, "Rate it · details");
-    const people = (t.people || []).filter(p => p.role === "director" || p.role === "creator").map(p => p.name);
+    const by = HubCore.byline(t);
     const sites = Family.familyNav("hub").filter(s => s.site !== "hub").map(s => {
       const href = Family.titleUrl(s.site, key);
       const label = S.links && S.links.titles[key] ? S.links.titles[key][s.site] : null;
@@ -337,7 +355,7 @@
     }, "Copy link");
     el.replaceChildren(back, h("article", { class: "fam-card hub-title-card" },
       h("h1", { class: "hub-title" }, t.name),
-      h("p", { class: "fam-dim" }, [t.year, kindWord(t.kind), (t.genres || []).slice(0, 3).join(", "), people.length ? `by ${people.slice(0, 2).join(", ")}` : null].filter(Boolean).join(" · ")),
+      h("p", { class: "fam-dim" }, [t.year, kindWord(t.kind), (t.genres || []).slice(0, 3).join(", "), by.length ? `by ${by.join(", ")}` : null].filter(Boolean).join(" · ")),
       facts,
       h("h2", {}, "Open it on"),
       h("ul", { class: "hub-open" }, sites),
