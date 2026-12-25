@@ -59,6 +59,16 @@ below can be overridden.
 - **Freshness strip:** brain nightly run (stale after 2 days), brain data
   (8), family index (2), planner prices (45).
 
+## Browse on the hub (2026-12-25)
+
+- **`#browse` lists every unseen title**, best first by the brain's score,
+  50 at a time. Filters: film or show, genre, length (an episode's, for a
+  show) and decade. They live in the URL, so a link keeps them.
+- **TMDb's paired show genres count as each one** ("Sci-Fi & Fantasy" is
+  Science Fiction and Fantasy), so one genre filter covers films and shows.
+- **A title with no known length** is left out of a length filter, and the
+  page says how many were.
+
 ## Cards on the hub (2026-12-09)
 
 - **Every title link on the hub opens the family card** (Tonight, Just out,

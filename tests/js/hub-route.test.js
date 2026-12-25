@@ -21,7 +21,8 @@ function el(tag) {
     append(...c) { this.children.push(...c); },
     insertBefore(c) { this.children.unshift(c); return c; },
     replaceChildren(...c) { this.children = c; },
-    querySelectorAll(sel) { return all(this).filter(c => c.tagName === sel); }, contains: () => false,
+    querySelectorAll(sel) { return all(this).filter(c => c.tagName === sel); },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }, contains: () => false,
   };
 }
 
@@ -38,8 +39,9 @@ const FILES = {
 const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services: [{ name: "Aflix", mine: true }, { name: "Bflix" }] } };
 
 // `extra` adds files to the ones every test has; anything else is a 404.
-// `saved` is the services setting this browser holds; `held` never arrives.
-async function hub(hash, extra, saved, held) {
+// `saved` is the services setting this browser holds; `held`
+// arrives when `until` resolves (never, by default).
+async function hub(hash, extra, saved, held, until = new Promise(() => {})) {
   const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
@@ -55,17 +57,20 @@ async function hub(hash, extra, saved, held) {
   document.createElement = (tag) => Object.assign(make(tag), { focus() { document.activeElement = this; } });
   const window = { location, addEventListener: listen(winOn), scrollTo() {}, FamilyCard: { mount() {}, close() { page.closed++; } } };
   document.defaultView = window;
+  const history = { state: null, replaceState(state, _, h) { this.state = state; location.hash = h; } };
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
+    URLSearchParams, history,
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
     localStorage: { getItem: (k) => (k === "family.myServices" && saved ? JSON.stringify(saved) : null), setItem() {}, removeItem() {} },
-    fetch: async (url) => { await gate; if (url === held) await new Promise(() => {}); return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
+    fetch: async (url) => { await gate; if (url === held) await until; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
   });
   for (const f of ["family.js", "hub-core.js", "hub.js"]) vm.runInContext(src(f), box);
   const loading = winOn.DOMContentLoaded[0]();
   return Object.assign(page, {
     document,
     loaded: () => { release(); return loading; },
+    hash: () => location.hash, history,
     go(h) { location.hash = h; for (const fn of winOn.hashchange) fn(); },
     // A click on a card link to `h`, on this page unless `extra` says otherwise.
     click(h, extra) {
@@ -175,4 +180,69 @@ test("the hub lists what's just out apart from what's coming up, and no empty he
   const future = await tonight(day(30));
   assert.match(future, /Coming up/);
   assert.doesNotMatch(future, /Just out/);
+});
+
+test("browse: filters come from the link, change it, and only open titles that match", async () => {
+  const titles = Array.from({ length: 60 }, (_, i) => ({
+    kind: i % 2 ? "tv" : "movie", tmdb_id: i + 1, name: `T${i + 1}`, year: 1990 + i % 20, seen: false,
+    genres: i < 4 ? ["Drama", "Crime"] : ["Drama"], runtime_min: 90,
+  })).concat({ kind: "movie", tmdb_id: 99, name: "Seen it", year: 1991, seen: true, genres: ["Crime"] });
+  const p = await hub("#browse&genre=Crime", { "/tv-and-movies-site/data.json": { titles } });
+  const view = p.document.getElementById("browse-view");
+  assert.match(text(view), /Loading every title/);
+  await p.loaded();
+  const names = () => view.querySelectorAll("a").map(text).filter(x => /^T|^Seen/.test(x));
+  assert.equal(p.document.title, "Browse · Screen family");
+  assert.equal(view.hidden, false);
+  assert.equal(p.document.getElementById("home").hidden, true);
+  assert.deepEqual(names(), ["T1", "T2", "T3", "T4"]);
+  const [kind, genre] = view.querySelectorAll("select");
+  assert.equal(genre.value, "Crime");
+  kind.value = "movie"; kind.on.change();
+  assert.deepEqual(names(), ["T1", "T3"]);
+  assert.match(text(view.querySelector("li")), /T1.*Crime, Drama/, "the genre filtered on comes first");
+  assert.equal(p.hash(), "#browse&kind=movie&genre=Crime");
+  kind.value = ""; kind.on.change();
+  genre.value = ""; genre.on.change();
+  assert.equal(p.hash(), "#browse");
+  assert.equal(names().length, 50);
+  assert.match(text(view), /60 titles/);
+  const more = view.querySelectorAll("button")[0];
+  assert.equal(more.textContent, "Show 10 more");
+  more.on.click();
+  assert.equal(names().length, 60);
+  assert.equal(more.hidden, true);
+  assert.equal(text(p.document.activeElement), names()[50], "the keyboard goes to the first new title");
+  p.go("#title=movie:1");
+  p.go("#browse");   // Back, to the entry that remembers how far the list went
+  assert.equal(names().length, 60);
+  genre.value = "";
+  view.querySelectorAll("select")[1].on.change();
+  assert.equal(names().length, 50, "a new filter starts at the top");
+  assert.equal(p.history.state, null, "and forgets how far the old list went");
+  p.go("");
+  assert.equal(view.hidden, true);
+  assert.equal(p.document.title, "Screen family");
+});
+
+test("browse says why it's empty when the brain's data didn't load", async () => {
+  const p = await hub("#browse", { "/tv-and-movies-site/data.json": null });
+  await p.loaded();
+  assert.match(text(p.document.getElementById("browse-view")), /Couldn't load the brain/);
+});
+
+test("browse needs only the brain's file, and a slower one doesn't redraw a list in use", async () => {
+  const radar = "/tv-and-movies-site/radar.json";
+  const p = await hub("#browse", null, null, radar);
+  p.loaded();
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(text(p.document.getElementById("browse-view")), /1 title, best first/);
+  let arrive;
+  const q = await hub("#browse", { [radar]: { items: [] } }, null, radar, new Promise(r => { arrive = r; }));
+  const done = q.loaded();
+  await new Promise(r => setTimeout(r, 20));
+  const row = q.document.getElementById("browse-view").querySelector("li");
+  arrive();
+  await done;
+  assert.equal(q.document.getElementById("browse-view").querySelector("li"), row);
 });
