@@ -10,8 +10,7 @@
   "use strict";
 
   const CONSTS = {
-    TONIGHT_N: 5,        // picks shown in "Tonight on your services"
-    NUDGE_TOP: 20,       // "of your top 20 unseen picks, N aren't on your services"
+    TONIGHT_N: 5,        // picks shown under "Tonight"
     RADAR_BACK_DAYS: 14, // radar items this recent are "Just out"
     RADAR_N: 4,          // most titles in each of "Just out" and "Coming up"
     CAST_N: 6,           // first-billed cast named on a title page
@@ -20,6 +19,7 @@
     BROWSE_PAGE: 50,     // titles the browse page adds at a time
   };
 
+  const IMDB_ID = /^tt[0-9]{5,10}$/;
   const HUB_NAME = "Screen family";   // index.html's <title>
 
   const SEEN_LABELS = {
@@ -38,11 +38,20 @@
     if (!t || (t.kind !== "movie" && t.kind !== "tv") || !Number.isInteger(t.tmdb_id) || t.tmdb_id <= 0) return [];
     const base = `https://www.themoviedb.org/${t.kind}/${t.tmdb_id}`;
     const out = [{ label: "Where to watch", href: `${base}/watch?locale=US` }];
-    if (typeof t.imdb_id === "string" && /^tt[0-9]{5,10}$/.test(t.imdb_id)) {
+    if (IMDB_ID.test(t.imdb_id)) {
       out.push({ label: "IMDb", href: `https://www.imdb.com/title/${t.imdb_id}/` });
     }
     out.push({ label: "TMDb", href: base });
     return out;
+  }
+
+  // The address that opens a title in the Stremio app, or null when its IMDb
+  // id isn't known. A film opens on its streams, a show on its episodes:
+  // https://stremio.github.io/stremio-addon-sdk/api/responses/meta.links.html
+  function stremioUrl(t) {
+    if (!t || !IMDB_ID.test(t.imdb_id)) return null;
+    if (t.kind === "movie") return `stremio:///detail/movie/${t.imdb_id}/${t.imdb_id}`;
+    return t.kind === "tv" ? `stremio:///detail/series/${t.imdb_id}` : null;
   }
 
   // The planner's services as {name, match, mine}; `match` adds the aliases
@@ -80,35 +89,9 @@
     return b.score - a.score || String(a.title.name).localeCompare(String(b.title.name));
   }
 
-  // Your best unseen picks that stream on a service you pay for, best first.
-  // scored: [{title, score}] for unseen titles.
-  function tonightPicks(scored, mine, services, n) {
-    return scored
-      .map(x => ({ title: x.title, score: x.score, on: servicesOn(x.title, mine, services) }))
-      .filter(x => x.on.length > 0)
-      .sort(byScore)
-      .slice(0, n || CONSTS.TONIGHT_N);
-  }
-
-  // Of your top N unseen picks, how many stream on none of your services,
-  // and which other planner service carries the most of those.
-  function servicesNudge(scored, mine, services, topN) {
-    const top = scored.slice().sort(byScore).slice(0, topN || CONSTS.NUDGE_TOP);
-    const missing = top.filter(x => servicesOn(x.title, mine, services).length === 0);
-    const counts = new Map();
-    for (const x of missing) {
-      const have = new Set(x.title.providers || []);
-      for (const s of services) {
-        if (mine.names.includes(s.name)) continue;
-        if (s.match.some(m => have.has(m))) counts.set(s.name, (counts.get(s.name) || 0) + 1);
-      }
-    }
-    let best = null;
-    for (const s of services) {
-      const c = counts.get(s.name) || 0;
-      if (c > 0 && (!best || c > best.count)) best = { name: s.name, count: c };
-    }
-    return { total: top.length, missing: missing.length, best };
+  // Your best unseen titles, best first. scored: [{title, score}], unseen only.
+  function tonightPicks(scored, n) {
+    return scored.slice().sort(byScore).slice(0, n || CONSTS.TONIGHT_N);
   }
 
   // Age of each family source: rows [{name, at, maxDays, loading}] ->
@@ -253,8 +236,8 @@
   }
 
   const API = {
-    CONSTS, KINDS, LENGTHS, genresOf, parseBrowse, browseHash, browseOptions, browse, titlePeople, byline, pageTitle, statusLabel, externalLinks, servicesFromPrices, effectiveServices, servicesOn,
-    tonightPicks, servicesNudge, freshness, ageLabel, radarLists, localDay,
+    CONSTS, KINDS, LENGTHS, genresOf, parseBrowse, browseHash, browseOptions, browse, titlePeople, byline, pageTitle, statusLabel, externalLinks, stremioUrl, servicesFromPrices, effectiveServices, servicesOn,
+    tonightPicks, freshness, ageLabel, radarLists, localDay,
   };
   global.HubCore = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;

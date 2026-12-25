@@ -130,14 +130,15 @@ const rater = {
 
 await visit('A visit with everything up', { rater, async run({ window, document, $, $$, text, click, link, type, until, quiet }) {
   const picks = () => $$('#tonight .hub-picks li').map((li) => `${text(li.querySelector('.fam-score'))} ${text(li.querySelector('a'))}`);
+  const stremio = (within) => $$(`${within} a[href^="stremio:"]`).map((a) => a.getAttribute('href'));
   const lines = (heading) => { const h = $$('#tonight h3').find((x) => text(x) === heading); return h ? [...h.nextElementSibling.querySelectorAll('a')].map(text) : null; };
   const card = () => $('dialog.famcard');
   const pressed = () => $$('.famcard-rate-btn[aria-pressed="true"]').map(text);
   const titlePage = () => !$('#title-view').hidden && $('#home').hidden;
 
   await until('the home page finishes loading', () => picks().length && !/loading/i.test(text('main')));
-  same('Tonight has the five best unseen picks on Aflix', picks(), EXPECTED.picks);
-  same('and says what the services miss', text('.hub-nudge').replace(' Compare services in the planner', ''), EXPECTED.nudge);
+  same('Tonight has the five best unseen titles, wherever they stream', picks(), EXPECTED.picks);
+  same('and opens the ones with an IMDb id in Stremio', stremio('#tonight'), EXPECTED.stremio);
   same('Just out: today and 14 days back, newest first', lines('Just out'), EXPECTED.out);
   same('Coming up: soonest first, by the local date', lines('Coming up'), EXPECTED.coming);
   same('the freshness strip gives each age', text('#freshness'), EXPECTED.freshness);
@@ -152,18 +153,17 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   type('#finder', 'zoe');
   same('it finds an accented name', $$('#results a:not(.family-badge)').map(text), ['Zoë’s Lantern']);
   type('#finder', 'orchard');
-  same('and prints markup in a name as text', $$('#results a:not(.family-badge)').map(text), [EXPECTED.picks[3].slice(3)]);
+  same('and prints markup in a name as text', $$('#results a:not(.family-badge)').map(text), [EXPECTED.browse[5].slice(3)]);
   type('#finder', 'no such film');
   check('and says so when nothing matches', /No title in the family matches/.test(text('#results')), text('#results'));
   check(`it counts ${EXPECTED.indexed} titles`, text('#finder-note').startsWith(`${EXPECTED.indexed} titles`), text('#finder-note'));
   quiet('finder');
 
   click($('#services input[value="Cplus"]'));
-  same('ticking Cplus changes the picks at once', picks(), EXPECTED.picksWithCplus);
-  same('and the count of what is missing', text('.hub-nudge'), EXPECTED.nudgeWithCplus);
+  check('a ticked service stays ticked', $('#services input[value="Cplus"]').checked && /Saved in this browser/.test(text('#services')), text('#services'));
   same('it is saved for the other sites, aliases included', JSON.parse(window.localStorage.getItem('family.myServices')), { names: ['Aflix', 'Cplus'], match: ['Aflix', 'Aflix with Ads', 'Cplus'] });
   click(link('#services', "Use the planner's list"));
-  same('and the reset goes back', picks(), EXPECTED.picks);
+  same('and the reset goes back', [$('#services input[value="Cplus"]').checked, window.localStorage.getItem('family.myServices')], [false, null]);
   quiet('services');
 
   const listed = () => $$('.hub-browse-list li').map((li) => `${text(li.querySelector('.fam-score'))} ${text(li.querySelector('a'))}`);
@@ -171,6 +171,7 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   click(link('#tonight', 'Browse all 9 unseen'));
   await until('"Browse all" opens the browse page', () => !$('#browse-view').hidden && $('#home').hidden && listed().length);
   same('with every unseen title, best first', listed(), EXPECTED.browse);
+  same('and the same Stremio links', stremio('#browse-view'), EXPECTED.stremio);
   filter('Genre', 'Crime');
   same('a genre narrows it', listed(), EXPECTED.crime);
   filter('Length', '100');
@@ -193,6 +194,7 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   same('the tab carries its name', document.title, 'Glass Harbour · Screen family');
   same('its facts', $$('.hub-facts > div').map((d) => `${text(d.querySelector('dt'))}: ${text(d.querySelector('dd'))}`),
     ['Brain: 91 · Not seen yet', 'IMDb: 7.4', 'Runtime: 104 min', 'Your services: Aflix', 'Streams on: Aflix', 'Directed by: Ines Vale']);
+  same('it opens in Stremio', stremio('#title-view'), EXPECTED.stremio.slice(0, 1));
   same('its links go to the same title elsewhere', $$('.hub-open a').map((a) => a.getAttribute('href')),
     ['/tv-and-movies-site/search.html#title=movie%3A900001', '/stream-planner/#title=movie%3A900001',
       'https://www.themoviedb.org/movie/900001/watch?locale=US', 'https://www.imdb.com/title/tt9900001/', 'https://www.themoviedb.org/movie/900001']);
@@ -209,7 +211,7 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   click(link('.famcard-people', 'Brad Pitt'));
   await until('a name in it opens the person', () => text('.famcard-name') === 'Brad Pitt');
   same('with their titles counted', $$('.famcard-fact').map(text), ['3 in your brain · 1 seen · 1 loved']);
-  same('and your best unseen ones, best first', [...$('.famcard-list').querySelectorAll('button')].map(text), ['The Quiet Ferry', EXPECTED.picks[3].slice(3)]);
+  same('and your best unseen ones, best first', [...$('.famcard-list').querySelectorAll('button')].map(text), ['The Quiet Ferry', EXPECTED.browse[5].slice(3)]);
   click(link('.famcard-rate-btns', 'Loved'));
   await until('a person can be rated', () => text('.famcard-rate-note') === 'Saved: Loved');
   same('under their own number', people, [[287, 'Brad Pitt', 'loved']]);
@@ -239,7 +241,8 @@ await visit('A visit with everything up', { rater, async run({ window, document,
   await until('and cleared', () => writes.length === 4 && !pressed().length);
   same('as a show, not the film with its number', writes.slice(2), [['tv:900007', 'loved', 'Low Tide'], ['tv:900007', null, 'Low Tide']]);
   click('.famcard-close');
-  click(link('#tonight', EXPECTED.picks[3].slice(3)));
+  type('#finder', 'orchard');
+  click(link('#results', EXPECTED.browse[5].slice(3)));
   await until('a name with markup in it shows as text', () => /made-up plot <i/.test(text('.famcard-desc')));
   click('.famcard-close');
   click(link('#recent', 'Clear'));

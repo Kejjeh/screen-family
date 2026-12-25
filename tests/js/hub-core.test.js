@@ -31,23 +31,23 @@ test("effectiveServices: the family setting wins, else the planner's mine flags"
   assert.deepEqual(H.effectiveServices({ names: [], match: [] }, SERVICES).names, []);
 });
 
-test("tonightPicks: only titles on your services, best first, with where", () => {
-  const mine = H.effectiveServices({ names: ["Apple TV", "Peacock"], match: ["Apple TV", "Peacock", "Peacock Premium+"] }, SERVICES);
-  const picks = H.tonightPicks(SCORED, mine, SERVICES, 5);
-  assert.deepEqual(picks.map(x => x.title.name), ["B", "C", "E"]);
-  assert.deepEqual(picks[1].on, ["Peacock"]);
-  assert.equal(H.tonightPicks(SCORED, mine, SERVICES, 1).length, 1);
+test("tonightPicks: the best titles of the whole list, wherever they stream", () => {
+  assert.deepEqual(H.tonightPicks(SCORED, 3).map(x => x.title.name), ["D", "A", "B"]);   // D streams nowhere
+  assert.equal(H.tonightPicks(SCORED.concat(SCORED)).length, H.CONSTS.TONIGHT_N);
+  assert.deepEqual(H.tonightPicks([]), []);
 });
 
-test("servicesNudge: missing count among the top N and the service carrying most", () => {
-  const mine = H.effectiveServices(null, SERVICES);
-  const n = H.servicesNudge(SCORED, mine, SERVICES, 4);
-  assert.equal(n.total, 4);
-  assert.equal(n.missing, 3);  // D (nothing), A (Netflix), C (Peacock, Netflix)
-  assert.deepEqual(n.best, { name: "Netflix", count: 2 });
-  const none = H.servicesNudge([SCORED[1]], mine, SERVICES, 4);
-  assert.equal(none.missing, 0);
-  assert.equal(none.best, null);
+test("servicesOn: which of your services a title streams on, by any of their names", () => {
+  const mine = H.effectiveServices({ names: ["Apple TV", "Peacock"], match: ["Apple TV", "Peacock", "Peacock Premium+"] }, SERVICES);
+  assert.deepEqual(SCORED.map(x => H.servicesOn(x.title, mine, SERVICES)), [[], ["Apple TV"], ["Peacock"], [], ["Apple TV"]]);
+});
+
+test("stremioUrl: a film on its streams, a show on its episodes, nothing without a real IMDb id", () => {
+  assert.equal(H.stremioUrl({ kind: "movie", imdb_id: "tt0137523" }), "stremio:///detail/movie/tt0137523/tt0137523");
+  assert.equal(H.stremioUrl({ kind: "tv", imdb_id: "tt0903747" }), "stremio:///detail/series/tt0903747");
+  for (const imdb_id of [undefined, null, "", "tt1", "tt0137523/x", "javascript:x"]) assert.equal(H.stremioUrl({ kind: "movie", imdb_id }), null, String(imdb_id));
+  assert.equal(H.stremioUrl({ kind: "person", imdb_id: "tt0137523" }), null);
+  assert.equal(H.stremioUrl(null), null);
 });
 
 test("freshness: days old, stale past the limit, missing when absent", () => {

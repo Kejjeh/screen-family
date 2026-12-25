@@ -49,9 +49,8 @@ below can be overridden.
 - **Recently opened.** Any page whose URL carries `#title=` is remembered in
   `localStorage["family.recent"]` (last 20, this browser only); the hub lists
   the last 10 with a Clear button.
-- **Tonight on the hub:** your 5 best unseen picks on your services, how many
-  of your top 20 aren't on any of them (and which planner service carries
-  most), and the brain's radar: "Just out" (today and 14 days back, newest
+- **Tonight on the hub:** your 5 best unseen titles, wherever they stream (on
+  your services only, until 2026-12-25), and the brain's radar: "Just out" (today and 14 days back, newest
   first) and "Coming up" (soonest first), up to 4 each. Claude
   picked the split on 2026-12-25 (issue 11), so recent releases can't push out
   the ones still to come; the owner can override it. Numbers in
@@ -68,6 +67,19 @@ below can be overridden.
   Science Fiction and Fantasy), so one genre filter covers films and shows.
 - **A title with no known length** is left out of a length filter, and the
   page says how many were.
+
+## Stremio (2026-12-25)
+
+Josh uses Stremio for everything and doesn't track streaming services, so:
+
+- **Tonight picks from every unseen title.** The count of picks missing from
+  your services, and the pointer to compare services, are gone from the hub.
+- **"Open in Stremio" on every title page, and a Stremio link on every row** of
+  Tonight and the browse page. It needs the title's IMDb id, which nearly all
+  have. A film opens on its streams, a show on its episodes. The Stremio app
+  has to be installed on that device.
+- **Your services stays on the hub,** because the brain's filters and the
+  planner read it. On the hub only a title page uses it.
 
 ## Cards on the hub (2026-12-09)
 

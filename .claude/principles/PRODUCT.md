@@ -38,4 +38,4 @@ File these as `owner-decision` issues. The current values are in `HubCore.CONSTS
 ## Out of scope
 
 - Accounts, or use by anyone but the owner. **(inferred)**
-- Playing or downloading video. **(inferred)**
+- Playing or downloading video. The hub links to Stremio, which plays it. **(inferred)**

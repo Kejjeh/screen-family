@@ -2,7 +2,7 @@
 
 The shared spine for the owner's TV and film sites: `family.js` and a `links.json` index keyed by TMDb id, so every site links to the same title in the others.
 
-**Status: v1 built** (2026-12-08). The plan is in [PLAN.md](PLAN.md); the
+**Status: v2 built** (2026-12-08), browse page and Stremio links added 2026-12-25. The plan is in [PLAN.md](PLAN.md); the
 answers v1 took to its open questions are in [DECISIONS.md](DECISIONS.md).
 
 Site: <https://kejjeh.github.io/screen-family/> (Pages from `main` `/docs`).
