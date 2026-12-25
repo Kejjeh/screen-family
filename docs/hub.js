@@ -45,6 +45,7 @@
 
   async function attempt(name, fn) {
     try { return await fn(); } catch (e) { S.errors[name] = e.message || String(e); return null; }
+    finally { renderFreshness(); }   // one slow source mustn't hide what the others did
   }
 
   // Whether a source is still on its way: it has neither arrived nor failed.
@@ -131,7 +132,7 @@
       }),
       attempt("brain", loadBrain),
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
-      attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); }),
+      attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
     route();
   }
@@ -349,7 +350,7 @@
       h("div", {}, h("dt", {}, "Brain"), h("dd", {}, x.score === null ? HubCore.statusLabel(t) : h("span", {}, h("span", { class: "fam-score" }, pct(x.score)), ` · ${HubCore.statusLabel(t)}`))),
       t.imdb_rating ? h("div", {}, h("dt", {}, "IMDb"), h("dd", {}, String(t.imdb_rating))) : null,
       t.runtime_min ? h("div", {}, h("dt", {}, "Runtime"), h("dd", {}, `${t.runtime_min} min`)) : null,
-      h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : S.services.length ? "Not on any" : noServices())),
+      h("div", {}, h("dt", {}, "Your services"), h("dd", {}, on.length ? on.join(", ") : S.services.length || my.source === "family" ? "Not on any" : noServices())),
       h("div", {}, h("dt", {}, "Streams on"), h("dd", {}, tracked.concat(other).join(", ") || "No service listed")),
       peopleRow(named.makers.every(p => p.role === "director") ? "Directed by" : "Made by", named.makers),
       peopleRow("Starring", named.cast));

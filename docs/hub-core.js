@@ -62,9 +62,12 @@
     return { names: mine.map(s => s.name), match: mine.flatMap(s => s.match), source: "planner" };
   }
 
-  // Which of your services (by label name) carry a title.
+  // Which of your services (by label name) carry a title. Without the
+  // planner's list there are no label names, but the saved setting's `match`
+  // still tells: then these are the title's own names for your services.
   function servicesOn(t, mine, services) {
     const have = new Set((t && t.providers) || []);
+    if (!services.length) return [...have].filter(p => mine.match.includes(p));
     return mine.names.filter(n => {
       const svc = services.find(s => s.name === n);
       const names = svc ? svc.match : [n];

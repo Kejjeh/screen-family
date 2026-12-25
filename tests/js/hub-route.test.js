@@ -38,7 +38,8 @@ const FILES = {
 const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services: [{ name: "Aflix", mine: true }, { name: "Bflix" }] } };
 
 // `extra` adds files to the ones every test has; anything else is a 404.
-async function hub(hash, extra) {
+// `saved` is the services setting this browser holds; `held` never arrives.
+async function hub(hash, extra, saved, held) {
   const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
@@ -57,7 +58,8 @@ async function hub(hash, extra) {
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
-    fetch: async (url) => { await gate; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
+    localStorage: { getItem: (k) => (k === "family.myServices" && saved ? JSON.stringify(saved) : null), setItem() {}, removeItem() {} },
+    fetch: async (url) => { await gate; if (url === held) await new Promise(() => {}); return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
   });
   for (const f of ["family.js", "hub-core.js", "hub.js"]) vm.runInContext(src(f), box);
   const loading = winOn.DOMContentLoaded[0]();
@@ -142,4 +144,24 @@ test("ticking a service keeps the keyboard on its box", async () => {
   old.on.change({ target: old });
   assert.notEqual(box("Bflix"), old, "the boxes are drawn again");
   assert.equal(p.document.activeElement, box("Bflix"));
+});
+
+test("one slow source doesn't hide what the others did, and an empty heartbeat isn't loading", async () => {
+  const p = await hub("", Object.assign({ "/tv-and-movies-site/heartbeat.json": null }, PRICES), null, "/tv-and-movies-site/radar.json");
+  p.loaded();
+  await new Promise(r => setTimeout(r, 20));
+  const strip = text(p.document.getElementById("freshness"));
+  assert.match(strip, /Brain nightly run didn't load/);
+  assert.match(strip, /Planner prices (today|yesterday|\d+ days ago)/);
+  assert.doesNotMatch(strip, /loading…/);
+});
+
+test("your saved services still answer when the planner is down", async () => {
+  const view = async (match) => {
+    const p = await hub("#title=movie:551", { "/tv-and-movies-site/data.json": { titles: [{ kind: "movie", tmdb_id: 551, name: "Beta", seen: false, providers: ["Bflix Plus"] }] } }, { names: match.slice(0, 1), match });
+    await p.loaded();
+    return text(p.document.getElementById("title-view"));
+  };
+  assert.match(await view(["Aflix"]), /Your servicesNot on any/);
+  assert.match(await view(["Bflix", "Bflix Plus"]), /Your servicesBflix Plus/);
 });
