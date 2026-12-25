@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const H = require("../../docs/hub-core.js");
 
 const SERVICES = H.servicesFromPrices({ services: [
@@ -86,6 +88,28 @@ test("statusLabel", () => {
   assert.equal(H.statusLabel({ seen: false }), "Not seen yet");
   assert.equal(H.statusLabel({ seen: true, status: "loved" }), "You loved it");
   assert.equal(H.statusLabel({ seen: true, status: "weird" }), "Seen");
+});
+
+test("byline names each creator or director once, in order, at most two", () => {
+  const t = { people: [
+    { id: 1, name: "Pat Maker", role: "creator" },
+    { id: 9, name: "Actor", role: "actor" },
+    { id: 1, name: "Pat Maker", role: "director" },
+    { id: 2, name: "Dir Two", role: "director" },
+    { id: 3, name: "Dir Three", role: "director" },
+  ] };
+  assert.deepEqual(H.byline(t), ["Pat Maker", "Dir Two"]);
+  assert.deepEqual(H.byline(t, 5), ["Pat Maker", "Dir Two", "Dir Three"]);
+  // Two people who share a name are still two people.
+  assert.deepEqual(H.byline({ people: [{ id: 1, name: "Sam", role: "director" }, { id: 2, name: "Sam", role: "director" }] }), ["Sam", "Sam"]);
+  assert.deepEqual(H.byline({}), []);
+  assert.deepEqual(H.byline(null), []);
+});
+
+test("pageTitle: the title's name, or the hub's own name (as index.html has it)", () => {
+  assert.equal(H.pageTitle("Fight Club"), "Fight Club · Screen family");
+  const html = fs.readFileSync(path.join(__dirname, "../../docs/index.html"), "utf8");
+  assert.equal(H.pageTitle(null), /<title>([^<]*)<\/title>/.exec(html)[1]);
 });
 
 test("titlePeople names makers before cast, once each, and caps the cast", () => {
