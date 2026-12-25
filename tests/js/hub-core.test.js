@@ -31,23 +31,23 @@ test("effectiveServices: the family setting wins, else the planner's mine flags"
   assert.deepEqual(H.effectiveServices({ names: [], match: [] }, SERVICES).names, []);
 });
 
-test("tonightPicks: only titles on your services, best first, with where", () => {
-  const mine = H.effectiveServices({ names: ["Apple TV", "Peacock"], match: ["Apple TV", "Peacock", "Peacock Premium+"] }, SERVICES);
-  const picks = H.tonightPicks(SCORED, mine, SERVICES, 5);
-  assert.deepEqual(picks.map(x => x.title.name), ["B", "C", "E"]);
-  assert.deepEqual(picks[1].on, ["Peacock"]);
-  assert.equal(H.tonightPicks(SCORED, mine, SERVICES, 1).length, 1);
+test("tonightPicks: the best titles of the whole list, wherever they stream", () => {
+  assert.deepEqual(H.tonightPicks(SCORED, 3).map(x => x.title.name), ["D", "A", "B"]);   // D streams nowhere
+  assert.equal(H.tonightPicks(SCORED.concat(SCORED)).length, H.CONSTS.TONIGHT_N);
+  assert.deepEqual(H.tonightPicks([]), []);
 });
 
-test("servicesNudge: missing count among the top N and the service carrying most", () => {
-  const mine = H.effectiveServices(null, SERVICES);
-  const n = H.servicesNudge(SCORED, mine, SERVICES, 4);
-  assert.equal(n.total, 4);
-  assert.equal(n.missing, 3);  // D (nothing), A (Netflix), C (Peacock, Netflix)
-  assert.deepEqual(n.best, { name: "Netflix", count: 2 });
-  const none = H.servicesNudge([SCORED[1]], mine, SERVICES, 4);
-  assert.equal(none.missing, 0);
-  assert.equal(none.best, null);
+test("servicesOn: which of your services a title streams on, by any of their names", () => {
+  const mine = H.effectiveServices({ names: ["Apple TV", "Peacock"], match: ["Apple TV", "Peacock", "Peacock Premium+"] }, SERVICES);
+  assert.deepEqual(SCORED.map(x => H.servicesOn(x.title, mine, SERVICES)), [[], ["Apple TV"], ["Peacock"], [], ["Apple TV"]]);
+});
+
+test("stremioUrl: a film on its streams, a show on its episodes, nothing without a real IMDb id", () => {
+  assert.equal(H.stremioUrl({ kind: "movie", imdb_id: "tt0137523" }), "stremio:///detail/movie/tt0137523/tt0137523");
+  assert.equal(H.stremioUrl({ kind: "tv", imdb_id: "tt0903747" }), "stremio:///detail/series/tt0903747");
+  for (const imdb_id of [undefined, null, "", "tt1", "tt0137523/x", "javascript:x"]) assert.equal(H.stremioUrl({ kind: "movie", imdb_id }), null, String(imdb_id));
+  assert.equal(H.stremioUrl({ kind: "person", imdb_id: "tt0137523" }), null);
+  assert.equal(H.stremioUrl(null), null);
 });
 
 test("freshness: days old, stale past the limit, missing when absent", () => {
@@ -130,4 +130,35 @@ test("titlePeople names makers before cast, once each, and caps the cast", () =>
   assert.deepEqual(H.titlePeople({}), { makers: [], cast: [] });
   const many = { people: [1, 2, 3, 4, 5].map(id => ({ id, name: `D${id}`, role: "director" })) };
   assert.equal(H.titlePeople(many).makers.length, H.CONSTS.MAKERS_N);
+});
+
+test("parseBrowse and browseHash: the link carries the filters, and drops what can't be right", () => {
+  const f = { kind: "tv", genre: "Science Fiction", length: "over", decade: "1990" };
+  assert.deepEqual(H.parseBrowse(H.browseHash(f)), f);
+  assert.equal(H.browseHash({}), "#browse");
+  assert.deepEqual(H.parseBrowse("#browse"), {});
+  assert.deepEqual(H.parseBrowse("#browse&kind=toString&length=7&decade=1995&genre="), {});
+  for (const h of ["", "#", "#title=movie:550", "#browser", null]) assert.equal(H.parseBrowse(h), null, String(h));
+});
+
+test("browse: every filter at once, best first, and titles of unknown length are counted, not hidden", () => {
+  const t = (name, x) => ({ title: Object.assign({ name, kind: "movie", year: 1994, genres: ["Crime"], runtime_min: 100 }, x.t), score: x.s });
+  const scored = [
+    t("B", { s: 0.2 }), t("A", { s: 0.9 }), t("long", { s: 1, t: { runtime_min: 121 } }), t("show", { s: 1, t: { kind: "tv" } }),
+    t("later", { s: 1, t: { year: 2000 } }), t("other", { s: 1, t: { genres: ["Drama"] } }), t("unknown", { s: 1, t: { runtime_min: null } }),
+    t("no year", { s: 1, t: { year: null } }),
+  ];
+  const names = (f) => H.browse(scored, f).items.map(x => x.title.name);
+  assert.deepEqual(names({ kind: "movie", genre: "Crime", length: "100", decade: "1990" }), ["A", "B"]);
+  assert.equal(H.browse(scored, { kind: "movie", genre: "Crime", length: "100", decade: "1990" }).noLength, 1);
+  assert.deepEqual(names({ length: "over" }), ["long"]);
+  assert.equal(names({}).length, 8);
+  assert.equal(H.browse(scored, {}).noLength, 0);
+});
+
+test("browseOptions: a show's paired genres count as each one, decades newest first", () => {
+  const o = H.browseOptions([
+    { title: { genres: ["Sci-Fi & Fantasy", "Drama"], year: 2008 } }, { title: { genres: ["Fantasy", "Kids"], year: 1999 } }, { title: { year: null, genres: ["constructor"] } },
+  ]);
+  assert.deepEqual(o, { genres: ["constructor", "Drama", "Family", "Fantasy", "Science Fiction"], decades: ["2000", "1990"] });
 });

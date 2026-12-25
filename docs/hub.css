@@ -20,13 +20,24 @@
 .hub-tonight h2, .hub-recent-box h2, .hub-services-box h2, .hub-title-card h2 { font: 700 1.15rem/1.2 var(--fam-display); margin: 0 0 0.5rem; }
 .hub-tonight h3 { font: 600 0.95rem/1.2 var(--fam-display); margin: 1.2rem 0 0.4rem; }
 .hub-picks { list-style: none; padding: 0; margin: 0.6rem 0; display: grid; gap: 0.5rem; max-width: 44rem; }
-.hub-picks .fam-card { padding: 0.6rem 0.9rem; }
+.hub-picks .fam-card { padding: 0.6rem 0.9rem; display: flex; align-items: baseline; gap: 0.5rem; }
+.hub-picks .hub-stremio { margin-left: auto; padding: 0.35rem 0 0.35rem 0.6rem; color: var(--fam-accent); font-size: 0.88rem; }
+.hub-title-card .hub-play { display: inline-block; text-decoration: none; background: var(--fam-accent); border-color: var(--fam-accent); color: var(--fam-bg); }
 .hub-picks a, .hub-recent a, .hub-coming a, .hub-results a { color: var(--fam-text); font-weight: 600; }
-.hub-nudge { font-size: 0.88rem; }
-.hub-nudge a, .hub-title-view a { color: var(--fam-accent); }
+.hub-title-view a { color: var(--fam-accent); }
 .hub-coming, .hub-recent { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; font-size: 0.9rem; }
 .hub-row { display: flex; align-items: center; gap: 0.8rem; }
 .hub-row h2 { margin: 0; }
+.hub-more { margin-left: auto; color: var(--fam-accent); font-size: 0.88rem; }
+.hub-browse { margin: 0 0 2.5rem; }
+.hub-browse a { color: var(--fam-accent); }
+.hub-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.7rem 1rem; max-width: 44rem; margin: 1rem 0; align-items: end; }
+.hub-filters label { display: grid; gap: 0.25rem; font-size: 0.8rem; }
+.hub-filters select {
+  width: 100%; padding: 0.5rem 0.6rem; font: 0.95rem var(--fam-body); color: var(--fam-text);
+  background: var(--fam-surface); border: 1px solid var(--fam-border-strong); border-radius: 10px;
+}
+.hub-filters select:focus { outline: 2px solid var(--fam-accent); outline-offset: 1px; }
 .hub-small { font-size: 0.78rem; padding: 0.15rem 0.6rem; }
 .hub-services { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin: 0.4rem 0; }
 .hub-service { font-size: 0.9rem; cursor: pointer; }
