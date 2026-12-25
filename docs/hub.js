@@ -133,11 +133,11 @@
         S.services = HubCore.servicesFromPrices(S.prices);
         if (!S.services.length) throw new Error("the planner's prices.json lists no services");
       }),
-      attempt("brain", loadBrain),
+      attempt("brain", loadBrain).then(() => { if (browsing()) drawBrowseOnce(); }),
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
       attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
-    route();
+    if (!browsing()) route();   // the browse page needs only the brain, and may be in use
   }
 
   function route() {
@@ -334,7 +334,15 @@
 
   // ---- browse ----
 
+  const browsing = () => !document.getElementById("browse-view").hidden;
+
+  // Once the brain has loaded or failed; not again over a list in use.
+  function drawBrowseOnce() {
+    if (!S.browseDrawn) renderBrowse(HubCore.parseBrowse(location.hash));
+  }
+
   function renderBrowse(f) {
+    S.browseDrawn = S.scored.length > 0;
     const el = document.getElementById("browse-view");
     const top = [backLink(), h("h1", { class: "hub-title" }, "Browse what you haven't seen")];
     if (!S.scored.length) {
@@ -342,6 +350,7 @@
         : S.data ? "No unseen titles to browse." : "Loading every title…"));
       return;
     }
+    const PAGE = HubCore.CONSTS.BROWSE_PAGE;
     const { genres, decades } = HubCore.browseOptions(S.scored);
     if (f.genre && !genres.includes(f.genre)) delete f.genre;
     if (f.decade && !decades.includes(f.decade)) delete f.decade;
@@ -350,31 +359,35 @@
     const more = h("button", { type: "button", class: "fam-chip" });
     let items = [];
 
-    const grow = () => {
+    const grow = (n) => {
       const from = list.children.length;
-      list.append(...items.slice(from, from + HubCore.CONSTS.BROWSE_PAGE).map(browseItem));
+      list.append(...items.slice(from, from + n).map(x => browseItem(x, f.genre)));
       const left = items.length - list.children.length;
       more.hidden = left <= 0;
-      more.textContent = `Show ${Math.min(left, HubCore.CONSTS.BROWSE_PAGE)} more`;
+      more.textContent = `Show ${Math.min(left, PAGE)} more`;
       return list.children[from];
     };
-    const draw = () => {
+    const draw = (n) => {
       const found = HubCore.browse(S.scored, f);
       items = found.items;
-      const n = items.length;
-      count.textContent = (n ? `${n.toLocaleString()} ${n === 1 ? "title" : "titles"}, best first by the brain's score.` : "Nothing unseen matches all of these.")
-        + (found.noLength ? ` ${found.noLength.toLocaleString()} more ${found.noLength === 1 ? "has" : "have"} no known length.` : "");
+      count.textContent = (items.length ? `${items.length.toLocaleString()} ${items.length === 1 ? "title" : "titles"}, best first by the brain's score.` : "Nothing unseen matches all of these.")
+        + (found.noLength ? ` ${found.noLength.toLocaleString()} more would match, but ${found.noLength === 1 ? "its" : "their"} length isn't known.` : "");
       list.replaceChildren();
-      grow();
+      grow(n);
     };
     // The new titles start where the button was: move the keyboard to them.
-    more.addEventListener("click", () => { const first = grow(); if (first) first.querySelector("a").focus(); });
+    // The history entry keeps how far the list went, for Back and reload.
+    more.addEventListener("click", () => {
+      const first = grow(PAGE);
+      history.replaceState({ shown: list.children.length }, "", location.hash);
+      if (first) first.querySelector("a").focus();
+    });
 
     const pick = (key, label, options) => {
       const select = h("select", { onchange: () => {
         if (select.value) f[key] = select.value; else delete f[key];
         history.replaceState(null, "", HubCore.browseHash(f));   // the link to share, without a step back per filter
-        draw();
+        draw(PAGE);
       } }, h("option", { value: "" }, "Any"), options.map(([value, text]) => h("option", { value }, text)));
       select.value = f[key] || "";
       return h("label", {}, h("span", { class: "fam-dim" }, label), select);
@@ -383,14 +396,16 @@
       h("div", { class: "hub-filters" },
         pick("kind", "Film or show", Object.entries(HubCore.KINDS)),
         pick("genre", "Genre", genres.map(g => [g, g])),
-        pick("length", "Length or episode", Object.entries(HubCore.LENGTHS)),
+        pick("length", "Length (per episode for shows)", Object.entries(HubCore.LENGTHS)),
         pick("decade", "Decade", decades.map(d => [d, `${d}s`]))),
       count, list, h("p", {}, more));
-    draw();
+    draw(Math.max(PAGE, Number(history.state && history.state.shown) || 0));
   }
 
-  function browseItem({ title: t, score }) {
-    const facts = [t.year, kindWord(t.kind), HubCore.genresOf(t).slice(0, 3).join(", "),
+  // `genre`, when filtered on, is named first: a title can have more than 3.
+  function browseItem({ title: t, score }, genre) {
+    const genres = HubCore.genresOf(t).sort((a, b) => (b === genre) - (a === genre));
+    const facts = [t.year, kindWord(t.kind), genres.slice(0, 3).join(", "),
       t.runtime_min ? `${t.runtime_min} min` : null, t.imdb_rating ? `IMDb ${t.imdb_rating}` : null];
     return h("li", { class: "fam-card" }, h("span", { class: "fam-score" }, pct(score)), " ", titleLink(keyOf(t), t.name),
       h("span", { class: "fam-dim" }, ` ${facts.filter(Boolean).join(" · ")}`));

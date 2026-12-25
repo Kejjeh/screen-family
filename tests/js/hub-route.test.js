@@ -39,8 +39,9 @@ const FILES = {
 const PRICES = { "/stream-planner/prices.json": { as_of: "2026-12-01", services: [{ name: "Aflix", mine: true }, { name: "Bflix" }] } };
 
 // `extra` adds files to the ones every test has; anything else is a 404.
-// `saved` is the services setting this browser holds; `held` never arrives.
-async function hub(hash, extra, saved, held) {
+// `saved` is the services setting this browser holds; `held`
+// arrives when `until` resolves (never, by default).
+async function hub(hash, extra, saved, held, until = new Promise(() => {})) {
   const files = Object.assign({}, FILES, extra);
   const byId = {}, winOn = {}, docOn = {};
   let release;
@@ -56,19 +57,20 @@ async function hub(hash, extra, saved, held) {
   document.createElement = (tag) => Object.assign(make(tag), { focus() { document.activeElement = this; } });
   const window = { location, addEventListener: listen(winOn), scrollTo() {}, FamilyCard: { mount() {}, close() { page.closed++; } } };
   document.defaultView = window;
+  const history = { state: null, replaceState(state, _, h) { this.state = state; location.hash = h; } };
   const box = vm.createContext({
     window, document, location, FamilyCard: window.FamilyCard, console: { warn() {} },
-    URLSearchParams, history: { replaceState(_, __, h) { location.hash = h; } },
+    URLSearchParams, history,
     buildProfile: () => ({}), scoreCandidate: () => ({ score: 0.5 }),
     localStorage: { getItem: (k) => (k === "family.myServices" && saved ? JSON.stringify(saved) : null), setItem() {}, removeItem() {} },
-    fetch: async (url) => { await gate; if (url === held) await new Promise(() => {}); return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
+    fetch: async (url) => { await gate; if (url === held) await until; return url in files ? { ok: true, json: async () => files[url] } : { ok: false, status: 404 }; },
   });
   for (const f of ["family.js", "hub-core.js", "hub.js"]) vm.runInContext(src(f), box);
   const loading = winOn.DOMContentLoaded[0]();
   return Object.assign(page, {
     document,
     loaded: () => { release(); return loading; },
-    hash: () => location.hash,
+    hash: () => location.hash, history,
     go(h) { location.hash = h; for (const fn of winOn.hashchange) fn(); },
     // A click on a card link to `h`, on this page unless `extra` says otherwise.
     click(h, extra) {
@@ -210,6 +212,12 @@ test("browse: filters come from the link, change it, and only open titles that m
   assert.equal(names().length, 60);
   assert.equal(more.hidden, true);
   assert.equal(text(p.document.activeElement), names()[50], "the keyboard goes to the first new title");
+  p.go("#title=movie:1");
+  p.go("#browse");   // Back, to the entry that remembers how far the list went
+  assert.equal(names().length, 60);
+  genre.value = "";
+  view.querySelectorAll("select")[1].on.change();
+  assert.equal(names().length, 50, "a new filter starts at the top");
   p.go("");
   assert.equal(view.hidden, true);
   assert.equal(p.document.title, "Screen family");
@@ -219,4 +227,20 @@ test("browse says why it's empty when the brain's data didn't load", async () =>
   const p = await hub("#browse", { "/tv-and-movies-site/data.json": null });
   await p.loaded();
   assert.match(text(p.document.getElementById("browse-view")), /Couldn't load the brain/);
+});
+
+test("browse needs only the brain's file, and a slower one doesn't redraw a list in use", async () => {
+  const radar = "/tv-and-movies-site/radar.json";
+  const p = await hub("#browse", null, null, radar);
+  p.loaded();
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(text(p.document.getElementById("browse-view")), /1 title, best first/);
+  let arrive;
+  const q = await hub("#browse", { [radar]: { items: [] } }, null, radar, new Promise(r => { arrive = r; }));
+  const done = q.loaded();
+  await new Promise(r => setTimeout(r, 20));
+  const row = q.document.getElementById("browse-view").querySelector("li");
+  arrive();
+  await done;
+  assert.equal(q.document.getElementById("browse-view").querySelector("li"), row);
 });

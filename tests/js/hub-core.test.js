@@ -158,7 +158,7 @@ test("browse: every filter at once, best first, and titles of unknown length are
 
 test("browseOptions: a show's paired genres count as each one, decades newest first", () => {
   const o = H.browseOptions([
-    { title: { genres: ["Sci-Fi & Fantasy", "Drama"], year: 2008 } }, { title: { genres: ["Fantasy", "Kids"], year: 1999 } }, { title: { year: null } },
+    { title: { genres: ["Sci-Fi & Fantasy", "Drama"], year: 2008 } }, { title: { genres: ["Fantasy", "Kids"], year: 1999 } }, { title: { year: null, genres: ["constructor"] } },
   ]);
-  assert.deepEqual(o, { genres: ["Drama", "Family", "Fantasy", "Science Fiction"], decades: ["2000", "1990"] });
+  assert.deepEqual(o, { genres: ["constructor", "Drama", "Family", "Fantasy", "Science Fiction"], decades: ["2000", "1990"] });
 });

@@ -201,7 +201,7 @@
 
   function genresOf(t) {
     const list = t && Array.isArray(t.genres) ? t.genres : [];
-    return Array.from(new Set(list.flatMap(g => SPLIT_GENRES[g] || [g])));
+    return Array.from(new Set(list.flatMap(g => (Object.hasOwn(SPLIT_GENRES, g) ? SPLIT_GENRES[g] : [g]))));
   }
 
   // "#browse&kind=movie&genre=Crime&length=120&decade=1990" -> the filters it
