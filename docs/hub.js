@@ -48,7 +48,7 @@
 
   async function attempt(name, fn) {
     try { return await fn(); } catch (e) { S.errors[name] = e.message || String(e); return null; }
-    finally { renderFreshness(); }   // one slow source mustn't hide what the others did
+    finally { arrived(name); }   // one slow source mustn't hold up what the others feed
   }
 
   // Whether a source is still on its way: it has neither arrived nor failed.
@@ -123,6 +123,7 @@
     // must not close one opened while the data was still on its way.
     window.addEventListener("hashchange", () => { closeCard(); route(); });
     document.addEventListener("click", closeCardOnSamePage);
+    document.addEventListener("click", noteCardUse, true);
     route();
     await Promise.all([
       attempt("sites", async () => { S.sites = await getJson("sites.json"); }),
@@ -133,11 +134,76 @@
         S.services = HubCore.servicesFromPrices(S.prices);
         if (!S.services.length) throw new Error("the planner's prices.json lists no services");
       }),
-      attempt("brain", loadBrain).then(() => { if (browsing()) drawBrowseOnce(); }),
+      attempt("brain", loadBrain),
       attempt("radar", async () => { S.radar = await getJson(BRAIN + "radar.json"); }),
       attempt("heartbeat", async () => { S.heartbeat = await getJson(BRAIN + "heartbeat.json"); if (!S.heartbeat) throw new Error("the brain's heartbeat.json is empty"); }),
     ]);
-    if (!browsing()) route();   // the browse page needs only the brain, and may be in use
+  }
+
+  // Draws again only what a source feeds, once it has loaded or failed. The
+  // brain's data.json is about 10 times the size of everything else, so on a
+  // slow connection the rest of the page is in use long before it lands.
+  function arrived(name) {
+    if (name === "brain") refreshCard();
+    keepPlace(() => {
+      if (name === "links" && S.links) search();   // results already on the page gain their badges
+      const key = Family.titleFromHash(location.hash);
+      if (key) {
+        if (["brain", "names", "prices", "links"].includes(name)) renderTitle(key);
+        return;
+      }
+      if (browsing()) {   // needs only the brain, and its list may be in use
+        if (name === "brain") drawBrowseOnce();
+        return;
+      }
+      renderFreshness();
+      if (["brain", "radar"].includes(name)) renderTonight();
+      if (["brain", "names"].includes(name) && !S.recentNamed) renderRecent();
+      if (name === "sites") renderSites();
+      if (name === "prices") renderServices();
+      if (name === "names") renderFinder();
+    });
+  }
+
+  // Runs draw(), which builds parts of the page again, without disturbing
+  // whoever is using it. A link, button or box that had the keyboard gets it
+  // back when it was drawn again. If the page was scrolled to it, it also stays
+  // where it was on the screen when the page above it grows. A page at its top
+  // never scrolls (browsers' own scroll anchoring has the same rule): what's
+  // new there, tonight's picks, is what they're waiting for.
+  function keepPlace(draw) {
+    const was = document.activeElement;
+    if (!was || was === document.body) { draw(); return; }
+    const part = was.closest("[id]");
+    const at = was.getBoundingClientRect(), scrolled = window.scrollY;
+    draw();
+    const now = was.isConnected ? was : part && [...part.querySelectorAll("a, button, input")]
+      .find(x => x.tagName === was.tagName && x.href === was.href && x.value === was.value && (x.href || x.textContent === was.textContent));
+    if (!now) return;
+    if (now !== was) now.focus({ preventScroll: true });
+    if (scrolled <= 0 || at.bottom <= 0 || at.top >= window.innerHeight) return;   // at the top, or scrolled away from it
+    const moved = now.getBoundingClientRect().top - at.top;
+    if (moved) window.scrollBy(0, moved);
+  }
+
+  // A card opened before the brain's data arrived doesn't know the title yet.
+  // Opening the key it already shows draws it again. That would undo what
+  // someone is doing in the card (a rating being saved, a biography opened
+  // up, reading further down), so a card in use is left until it's opened again.
+  function refreshCard() {
+    const card = document.querySelector("dialog.famcard[open]");
+    if (!card || !window.FamilyCard) return;
+    const { key } = card.dataset;
+    if (S.cardInUse === key || card.scrollTop > 0 || card.querySelector(".famcard-body").contains(document.activeElement)) return;
+    FamilyCard.open(key);
+  }
+
+  // Remembers which card was last clicked in. A click elsewhere (one that
+  // opens a card, or closes it) forgets it. Runs before the card's own
+  // handlers, so a click that moves on to another card counts for the old one.
+  function noteCardUse(e) {
+    const body = e.target && e.target.closest ? e.target.closest(".famcard-body") : null;
+    S.cardInUse = body ? body.closest("dialog").dataset.key : null;
   }
 
   function route() {
@@ -224,13 +290,14 @@
 
   function renderRecent() {
     const el = document.getElementById("recent");
-    const recent = Family.recentTitles();
+    const recent = Family.recentTitles().slice(0, 10);
+    S.recentNamed = recent.every(r => nameOf(r.key));
     if (!recent.length) { el.replaceChildren(); el.hidden = true; return; }
     el.hidden = false;
     const clear = h("button", { type: "button", class: "fam-chip hub-small", onclick: () => { Family.clearRecent(); renderRecent(); } }, "Clear");
     el.replaceChildren(
       h("div", { class: "hub-row" }, h("h2", {}, "Recently opened"), clear),
-      h("ul", { class: "hub-recent" }, recent.slice(0, 10).map(r => {
+      h("ul", { class: "hub-recent" }, recent.map(r => {
         const n = nameOf(r.key);
         return h("li", {}, titleLink(r.key, n ? n.name : r.key), n && n.year ? h("span", { class: "fam-dim" }, ` ${n.year}`) : null);
       })),
@@ -292,26 +359,29 @@
 
   function renderFinder() {
     const input = document.getElementById("finder");
-    const results = document.getElementById("results");
     const note = document.getElementById("finder-note");
     if (!S.names) { note.textContent = S.errors.names ? `The family's title list didn't load (${S.errors.names}), so the finder is off.` : "Loading the index…"; return; }
     note.textContent = `${S.names.titles.length} titles indexed.`;
     input.disabled = false;
     if (input.dataset.wired) return;
     input.dataset.wired = "1";
-    input.addEventListener("input", () => {
-      results.replaceChildren();
-      if (Family.normalise(input.value).length < 2) return;
-      const hits = Family.searchNames(S.names, input.value, MAX_RESULTS);
-      for (const x of hits) {
-        const li = h("li", { class: "fam-card" },
-          titleLink(x.key, x.name), h("span", { class: "fam-dim" }, ` ${x.year || ""} · ${kindWord(Family.parseKey(x.key).kind)}`));
-        const row = Family.renderBadgeRow(document, Family.badgesFor(S.links, x.key, "hub"));
-        if (row) { row.firstChild.textContent = "On:"; li.appendChild(row); }
-        results.appendChild(li);
-      }
-      if (!hits.length) results.appendChild(h("li", { class: "fam-dim" }, "No title in the family matches that."));
-    });
+    input.addEventListener("input", search);
+  }
+
+  function search() {
+    const { value } = document.getElementById("finder");
+    const results = document.getElementById("results");
+    results.replaceChildren();
+    if (!S.names || Family.normalise(value).length < 2) return;
+    const hits = Family.searchNames(S.names, value, MAX_RESULTS);
+    for (const x of hits) {
+      const li = h("li", { class: "fam-card" },
+        titleLink(x.key, x.name), h("span", { class: "fam-dim" }, ` ${x.year || ""} · ${kindWord(Family.parseKey(x.key).kind)}`));
+      const row = Family.renderBadgeRow(document, Family.badgesFor(S.links, x.key, "hub"));
+      if (row) { row.firstChild.textContent = "On:"; li.appendChild(row); }
+      results.appendChild(li);
+    }
+    if (!hits.length) results.appendChild(h("li", { class: "fam-dim" }, "No title in the family matches that."));
   }
 
   // ---- browse ----
