@@ -179,6 +179,16 @@
         `${r.name} ${r.loading ? "loading…" : r.missing ? "didn't load" : HubCore.ageLabel(r.days)}`)));
   }
 
+  // A heading and its radar items, or nothing when there are none.
+  function radarSection(heading, items) {
+    if (!items.length) return [];
+    return [h("h3", {}, heading), h("ul", { class: "hub-coming" }, items.map(x => {
+      const key = Family.titleKey(x.kind, x.tmdb_id);
+      return h("li", {}, h("span", { class: "fam-dim" }, `${x.date} `), key ? titleLink(key, x.name) : x.name,
+        Array.isArray(x.why) && x.why[0] ? h("span", { class: "fam-dim" }, ` · ${x.why[0]}`) : null);
+    }))];
+  }
+
   function renderTonight() {
     const el = document.getElementById("tonight");
     if (!S.data) {
@@ -209,14 +219,8 @@
       if (nudge.best) p.append(` ${nudge.best.name} carries ${nudge.best.count} of them. `, h("a", { href: PLANNER }, "Compare services in the planner"));
       kids.push(p);
     }
-    const coming = HubCore.upcoming(S.radar, HubCore.localDay(new Date()));
-    if (coming.length) {
-      kids.push(h("h3", {}, "Coming up"), h("ul", { class: "hub-coming" }, coming.map(x => {
-        const key = Family.titleKey(x.kind, x.tmdb_id);
-        return h("li", {}, h("span", { class: "fam-dim" }, `${x.date} `), key ? titleLink(key, x.name) : x.name,
-          Array.isArray(x.why) && x.why[0] ? h("span", { class: "fam-dim" }, ` · ${x.why[0]}`) : null);
-      })));
-    }
+    const { out, coming } = HubCore.radarLists(S.radar, HubCore.localDay(new Date()));
+    kids.push(...radarSection("Just out", out), ...radarSection("Coming up", coming));
     el.replaceChildren(...kids);
   }
 

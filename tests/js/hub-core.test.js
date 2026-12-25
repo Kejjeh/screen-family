@@ -64,15 +64,16 @@ test("freshness: days old, stale past the limit, missing when absent", () => {
   assert.equal(H.ageLabel(5), "5 days ago");
 });
 
-test("upcoming: recent and future radar items, soonest first", () => {
-  const radar = { items: [
-    { name: "old", date: "2026-10-01", kind: "movie", tmdb_id: 1 },
-    { name: "soon", date: "2026-12-20", kind: "tv", tmdb_id: 2 },
-    { name: "recent", date: "2026-12-01", kind: "movie", tmdb_id: 3 },
-    { name: "nodate", kind: "movie", tmdb_id: 4 },
-  ] };
-  assert.deepEqual(H.upcoming(radar, "2026-12-08").map(x => x.name), ["recent", "soon"]);
-  assert.deepEqual(H.upcoming(null, "2026-12-08"), []);
+test("radarLists: just out newest first, coming up soonest first, each with its own room", () => {
+  const item = (date) => ({ name: date, date, kind: "movie", tmdb_id: 1 });
+  const dates = ["2026-12-20", "2026-11-23", "2026-12-08", "2026-12-01", "2026-11-24", "2026-12-09", "2026-12-05", "2026-12-03", "2027-01-02"];
+  const radar = { items: dates.map(item).concat({ name: "nodate" }, null) };
+  const names = (l) => l.map(x => x.name);
+  const { out, coming } = H.radarLists(radar, "2026-12-08");
+  assert.deepEqual(names(out), ["2026-12-08", "2026-12-05", "2026-12-03", "2026-12-01"]);   // today is out
+  assert.deepEqual(names(coming), ["2026-12-09", "2026-12-20", "2027-01-02"]);
+  assert.deepEqual(names(H.radarLists(radar, "2026-12-08", 9).out).slice(-1), ["2026-11-24"], "14 days back, no more");
+  assert.deepEqual(H.radarLists(null, "2026-12-08"), { out: [], coming: [] });
 });
 
 test("externalLinks: where to watch, IMDb when known, TMDb", () => {

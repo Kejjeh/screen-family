@@ -51,16 +51,19 @@ below can be overridden.
   the last 10 with a Clear button.
 - **Tonight on the hub:** your 5 best unseen picks on your services, how many
   of your top 20 aren't on any of them (and which planner service carries
-  most), and the brain's radar items from 14 days back onward. Numbers in
+  most), and the brain's radar: "Just out" (today and 14 days back, newest
+  first) and "Coming up" (soonest first), up to 4 each. Claude
+  picked the split on 2026-12-25 (issue 11), so recent releases can't push out
+  the ones still to come; the owner can override it. Numbers in
   `HubCore.CONSTS`.
 - **Freshness strip:** brain nightly run (stale after 2 days), brain data
   (8), family index (2), planner prices (45).
 
 ## Cards on the hub (2026-12-09)
 
-- **Every title link on the hub opens the family card** (Tonight, Coming up,
-  Recently opened, the finder). A plain click opens the card; Ctrl/Cmd/
-  middle-click still opens the title page.
+- **Every title link on the hub opens the family card** (Tonight, Just out,
+  Coming up, Recently opened, the finder). A plain click opens the card;
+  Ctrl/Cmd/middle-click still opens the title page.
 - **The title page names its people** as card links: creators and
   showrunners, then directors, at most 3 ("Made by", or "Directed by" when there are only
   directors), then the first 6 billed cast ("Starring", `HubCore.CONSTS.CAST_N`).
