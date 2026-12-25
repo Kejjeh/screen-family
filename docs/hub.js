@@ -338,7 +338,8 @@
 
   // Once the brain has loaded or failed; not again over a list in use.
   function drawBrowseOnce() {
-    if (!S.browseDrawn) renderBrowse(HubCore.parseBrowse(location.hash));
+    const f = HubCore.parseBrowse(location.hash);   // null when the page is just moving on
+    if (f && !S.browseDrawn) renderBrowse(f);
   }
 
   function renderBrowse(f) {
@@ -399,7 +400,8 @@
         pick("length", "Length (per episode for shows)", Object.entries(HubCore.LENGTHS)),
         pick("decade", "Decade", decades.map(d => [d, `${d}s`]))),
       count, list, h("p", {}, more));
-    draw(Math.max(PAGE, Number(history.state && history.state.shown) || 0));
+    const shown = history.state && history.state.shown;
+    draw(Number.isInteger(shown) && shown > PAGE ? shown : PAGE);
   }
 
   // `genre`, when filtered on, is named first: a title can have more than 3.

@@ -185,7 +185,7 @@ test("the hub lists what's just out apart from what's coming up, and no empty he
 test("browse: filters come from the link, change it, and only open titles that match", async () => {
   const titles = Array.from({ length: 60 }, (_, i) => ({
     kind: i % 2 ? "tv" : "movie", tmdb_id: i + 1, name: `T${i + 1}`, year: 1990 + i % 20, seen: false,
-    genres: i < 4 ? ["Crime"] : ["Drama"], runtime_min: 90,
+    genres: i < 4 ? ["Drama", "Crime"] : ["Drama"], runtime_min: 90,
   })).concat({ kind: "movie", tmdb_id: 99, name: "Seen it", year: 1991, seen: true, genres: ["Crime"] });
   const p = await hub("#browse&genre=Crime", { "/tv-and-movies-site/data.json": { titles } });
   const view = p.document.getElementById("browse-view");
@@ -200,6 +200,7 @@ test("browse: filters come from the link, change it, and only open titles that m
   assert.equal(genre.value, "Crime");
   kind.value = "movie"; kind.on.change();
   assert.deepEqual(names(), ["T1", "T3"]);
+  assert.match(text(view.querySelector("li")), /T1.*Crime, Drama/, "the genre filtered on comes first");
   assert.equal(p.hash(), "#browse&kind=movie&genre=Crime");
   kind.value = ""; kind.on.change();
   genre.value = ""; genre.on.change();
@@ -218,6 +219,7 @@ test("browse: filters come from the link, change it, and only open titles that m
   genre.value = "";
   view.querySelectorAll("select")[1].on.change();
   assert.equal(names().length, 50, "a new filter starts at the top");
+  assert.equal(p.history.state, null, "and forgets how far the old list went");
   p.go("");
   assert.equal(view.hidden, true);
   assert.equal(p.document.title, "Screen family");
