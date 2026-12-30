@@ -79,9 +79,10 @@ The owner uses Stremio for everything and doesn't track streaming services, so:
   have. A film opens on its streams, a show on its episodes. The Stremio app
   has to be installed on that device.
 - **No streaming labels in the index (2026-12-29).** `build_links.py` no longer
-  reads the planner, so the nightly build can't fail on it. The finder, the title
-  page's planner link and the brain's badges lose their "On Netflix +2". The
-  workflow still passes `--planner`; the script accepts it and never reads it.
+  reads the planner, so the nightly build can't fail on it. A site without a
+  label gets no badge, so the planner leaves the finder and the brain's cards,
+  link included. A title page keeps its planner link, without "On Netflix +2".
+  The workflow still passes `--planner`; the script accepts it and never reads it.
 - **Every good build stamps `checked_at`** in `links.json`, so there is one
   commit a night. The strip shows it as "Family index checked yesterday", and
   past 2 days adds that newer titles may be missing.

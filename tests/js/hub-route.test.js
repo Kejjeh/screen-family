@@ -190,6 +190,7 @@ test("the strip dates the index by its last check, and an old one says what that
   };
   // Nothing new for 40 days, but checked last night: not old.
   assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(1.1) }), ["Family index checked yesterday", false]);
+  assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(2.9) }), ["Family index checked 2 days ago", false]);
   assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(5.1) }), ["Family index checked 5 days ago, so newer titles may be missing", true]);
   // An index from before checked_at existed.
   assert.deepEqual(await strip({ generated_at: daysAgo(1.1) }), ["Family index yesterday", false]);

@@ -25,7 +25,7 @@ copied into every site.
 | Key | Repo | What it says about a title |
 |---|---|---|
 | `brain` | tv-and-movies-brain / tv-and-movies-site | your score, seen or not |
-| `planner` | stream-planner | nothing since 2026-12-29: it keeps its link, without a label |
+| `planner` | stream-planner | nothing since 2026-12-29, so no badge; a title page on the hub still links to it |
 | `prices` | film-price-watch | current buy/rent price, recent drop |
 | `bigscreen` | big-screen | next screening near you |
 
@@ -60,7 +60,7 @@ copied into every site.
 
 - `family.js` and its tests exist here, and the copy check passes in at least two members.
 - `links.json` builds from real member exports.
-- A brain card for a title that's also on the planner shows a working badge into it.
+- A brain card for a title that's also on the planner shows a working badge into it. (Until 2026-12-29: the planner has no badges now.)
 
 ## Before building
 
