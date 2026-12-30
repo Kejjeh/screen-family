@@ -133,6 +133,25 @@ def test_a_failed_build_leaves_the_files_and_the_check_time_alone(docs, capsys):
     assert [(docs / n).read_bytes() for n in ("links.json", "names.json")] == before
 
 
+@pytest.mark.parametrize("breaks", ["write_index", "write_names_if_changed"])
+def test_a_write_that_fails_leaves_the_old_pair(docs, monkeypatch, breaks):
+    """Codex review of PR 26: names.json was new and links.json old when the second write failed."""
+    assert bl.main(["--brain", write(docs, "d.json", BRAIN)]) == 0
+    before = {p.name: p.read_bytes() for p in docs.iterdir()}
+    real = getattr(bl, breaks)
+
+    def half(*a):
+        real(*a)
+        raise OSError("disk full")
+    monkeypatch.setattr(bl, breaks, half)
+    new = {"titles": BRAIN["titles"] + [{"tmdb_id": 10, "name": "T10", "kind": "movie", "seen": False, "status": "ok"}]}
+    with pytest.raises(OSError):
+        bl.main(["--brain", write(docs, "d.json", new)])
+    after = {p.name: p.read_bytes() for p in docs.iterdir()}
+    assert after.keys() == before.keys()
+    assert all(after[n] == before[n] for n in ("links.json", "names.json"))
+
+
 def test_names_index(tmp_path):
     brain = {"titles": [
         {"tmdb_id": 550, "kind": "movie", "name": "Fight Club", "year": 1999, "seen": True, "status": "loved"},

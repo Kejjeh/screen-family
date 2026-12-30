@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -205,8 +207,20 @@ def main(argv=None) -> int:
     except SourceError as e:
         print(f"build_links: {e}. Nothing written.", file=sys.stderr)
         return 1
-    names_changed = write_names_if_changed(index["names"], NAMES_OUT)
-    changed = write_index(index, OUT)
+    # Both files are written beside the real ones and swapped in together, so a
+    # write that fails halfway leaves the old pair.
+    pairs = [(p, p.with_suffix(".tmp")) for p in (OUT, NAMES_OUT)]
+    try:
+        for real, tmp in pairs:
+            if real.exists():
+                shutil.copyfile(real, tmp)
+        changed = write_index(index, pairs[0][1])
+        names_changed = write_names_if_changed(index["names"], pairs[1][1])
+        for real, tmp in pairs:
+            os.replace(tmp, real)
+    finally:
+        for _, tmp in pairs:
+            tmp.unlink(missing_ok=True)
     counts = {}
     for entry in index["titles"].values():
         for site in entry:
