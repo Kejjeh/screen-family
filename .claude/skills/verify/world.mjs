@@ -64,7 +64,7 @@ export const EXPECTED = {
   out: ['Out Today', 'Last Week', 'Fourteen Days Back'],
   coming: ['Tomorrow Here', 'Next Month'],
   // 10 March, 21:30 in New York. The brain's data is 10 days old, past its limit of 8.
-  freshness: 'Data: Brain nightly run todayBrain data 10 days agoFamily index yesterdayPlanner prices 19 days ago',
+  freshness: 'Data: Brain nightly run todayBrain data 10 days agoFamily index checked yesterdayPlanner prices 19 days ago',
 };
 
 export const brainData = { generated_at: '2031-03-01T00:00:00Z', titles: TITLES };

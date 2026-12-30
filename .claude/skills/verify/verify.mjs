@@ -51,14 +51,15 @@ const first = build(put('data.json', brainData));
 check('build_links.py builds the index', first.status === 0, first.stderr);
 if (first.status !== 0) { console.log('\nVERIFY FAILED'); process.exit(1); }
 const index = JSON.parse(built('links.json'));
-same('a title on two of the services says so', index.titles['movie:900003'], { brain: 'Not seen yet', planner: 'On Aflix +1' });
-same('a show and a film with one number stay apart', [index.titles['movie:900001'], index.titles['tv:900001']], [{ brain: 'Not seen yet', planner: 'On Aflix' }, { brain: 'Not seen yet', planner: 'On Bmax +1' }]);
-same('a seen title gets no "where to stream" label', index.titles['movie:550'], { brain: 'You loved it' });
+same('a title that streams on two services gets no streaming label', index.titles['movie:900003'], { brain: 'Not seen yet' });
+same('a show and a film with one number stay apart', [index.titles['movie:900001'], index.titles['tv:900001']], [{ brain: 'Not seen yet' }, { brain: 'Not seen yet' }]);
+same('a seen title says how it was rated', index.titles['movie:550'], { brain: 'You loved it' });
 const before = built('links.json') + built('names.json');
 const again = build(put('empty.json', { titles: [] }));
 check('an empty brain is refused and the old index stays', again.status === 1 && /Nothing written/.test(again.stderr) && before === built('links.json') + built('names.json'), again.stderr);
+check('the build says when it checked', !!index.checked_at && index.checked_at === index.generated_at, index.checked_at);
 // The build stamps the real clock; the page below lives in March 2031.
-writeFileSync(join(work, 'docs', 'links.json'), JSON.stringify({ ...index, generated_at: '2031-03-09T18:00:00Z' }));
+writeFileSync(join(work, 'docs', 'links.json'), JSON.stringify({ ...index, generated_at: '2031-01-05T18:00:00Z', checked_at: '2031-03-09T18:00:00Z' }));
 
 /* ---------- the browser ---------- */
 
@@ -149,7 +150,7 @@ await visit('A visit with everything up', { rater, async run({ window, document,
 
   type('#finder', 'glass harbour');
   same('the finder lists the closest name first, with where each one is', $$('#results li').map(text),
-    ['Glass Harbour 2019 · filmOn:Brain Not seen yetPlanner On Aflix', 'Glass Harbour Nights 2021 · showOn:Brain Not seen yetPlanner On Bmax +1']);
+    ['Glass Harbour 2019 · filmOn:Brain Not seen yet', 'Glass Harbour Nights 2021 · showOn:Brain Not seen yet']);
   type('#finder', 'zoe');
   same('it finds an accented name', $$('#results a:not(.family-badge)').map(text), ['Zoë’s Lantern']);
   type('#finder', 'orchard');

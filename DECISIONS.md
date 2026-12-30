@@ -8,7 +8,7 @@ questions (2026-12-08), each one to be overridden in review if wrong.
 | 1 | Where does `links.json` live? | Here, at `docs/links.json`, served from this repo's Pages site (`/screen-family/links.json`). | The family's spine lives in one place; no member has to host the others' data. |
 | 2 | Key `kind:id` or plain id? | `kind:id` (`movie:550`). | Films and shows share id numbers. |
 | 3 | Who builds the index, when? | A nightly job here (`build-links.yml`, 11:30 UTC, after the brain's 08:00 reconcile) reads each member's *published* data over HTTPS. | Members need no tokens or pushes; a broken member export turns this job red instead of shipping a partial index. |
-| 4 | Badge labels | Brain: "You loved it" / "Seen" / "Not seen yet". Planner: "On Netflix", "On Netflix +2" (unseen titles only, services in the planner's `prices.json`). Prices and Big screen: their own `family-slice.json` when built. Max 24 characters, enforced. | Short, factual, no scores combined. |
+| 4 | Badge labels | Brain: "You loved it" / "Seen" / "Not seen yet". Planner: none since 2026-12-29 (see Stremio below); it was "On Netflix +2". Prices and Big screen: their own `family-slice.json` when built. Max 24 characters, enforced. | Short, factual, no scores combined. |
 | 5 | Brain cards in v1? | Yes: the family bar on every brain page and Elsewhere badges on For you and Search cards (separate brain PR). | That's where the owner looks most. |
 
 ## Also decided
@@ -78,6 +78,13 @@ The owner uses Stremio for everything and doesn't track streaming services, so:
   Tonight and the browse page. It needs the title's IMDb id, which nearly all
   have. A film opens on its streams, a show on its episodes. The Stremio app
   has to be installed on that device.
+- **No streaming labels in the index (2026-12-29).** `build_links.py` no longer
+  reads the planner, so the nightly build can't fail on it. The finder, the title
+  page's planner link and the brain's badges lose their "On Netflix +2". The
+  workflow still passes `--planner`; the script accepts it and never reads it.
+- **Every good build stamps `checked_at`** in `links.json`, so there is one
+  commit a night. The strip shows it as "Family index checked yesterday", and
+  past 2 days adds that newer titles may be missing.
 - **Your services stays on the hub,** because the brain's filters and the
   planner read it. On the hub only a title page uses it.
 

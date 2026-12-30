@@ -25,7 +25,7 @@ copied into every site.
 | Key | Repo | What it says about a title |
 |---|---|---|
 | `brain` | tv-and-movies-brain / tv-and-movies-site | your score, seen or not |
-| `planner` | stream-planner | which of your services streams it |
+| `planner` | stream-planner | nothing since 2026-12-29: it keeps its link, without a label |
 | `prices` | film-price-watch | current buy/rent price, recent drop |
 | `bigscreen` | big-screen | next screening near you |
 

@@ -103,7 +103,7 @@
       const at = r.at ? new Date(r.at) : null;
       if (!at || isNaN(at)) return { name: r.name, at: null, days: null, stale: true, missing: true, loading: false };
       const days = Math.max(0, Math.floor((now - at) / 864e5));
-      return { name: r.name, at, days, stale: days > r.maxDays, missing: false, loading: false };
+      return { name: r.name, at, days, stale: days > r.maxDays, missing: false, loading: false, old: r.old };
     });
   }
 
