@@ -180,6 +180,23 @@ test("ticking a service keeps the keyboard on its box", async () => {
   assert.equal(p.document.activeElement, box("Bflix"));
 });
 
+test("the strip dates the index by its last check, and an old one says what that means", async () => {
+  const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  const strip = async (times) => {
+    const p = await hub("", { "/screen-family/links.json": Object.assign({ version: 1, titles: {} }, times) });
+    await p.loaded();
+    const row = all(p.document.getElementById("freshness")).find(c => /Family index/.test(text(c)));
+    return [text(row), /stale/.test(row.className)];
+  };
+  // Nothing new for 40 days, but checked last night: not old.
+  assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(1.1) }), ["Family index checked yesterday", false]);
+  assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(2.9) }), ["Family index checked 2 days ago", false]);
+  assert.deepEqual(await strip({ generated_at: daysAgo(40), checked_at: daysAgo(5.1) }), ["Family index checked 5 days ago, so newer titles may be missing", true]);
+  // An index from before checked_at existed.
+  assert.deepEqual(await strip({ generated_at: daysAgo(1.1) }), ["Family index yesterday", false]);
+  assert.deepEqual(await strip({}), ["Family index didn't load", true]);
+});
+
 test("one slow source doesn't hide what the others did, and an empty heartbeat isn't loading", async () => {
   const p = await hub("", Object.assign({ "/tv-and-movies-site/heartbeat.json": null }, PRICES), null, ["/tv-and-movies-site/radar.json"]);
   await p.some();

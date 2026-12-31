@@ -15,13 +15,13 @@ Site: <https://kejjeh.github.io/screen-family/> (Pages from `main` `/docs`).
 | `docs/family.css` | Canonical shared look (`--fam-*` tokens, family bar, badges). Copied the same way. |
 | `docs/family-card.js` + `docs/family-card.css` | The pop-up card for a title or a person (summary, TMDb description, rate buttons). Any element with `data-fam-title="movie:550"` or `data-fam-person="287"` opens it. Copied byte-identical like `family.js`. |
 | `docs/sites.json` | The site registry: names, homes, per-title URLs, live or planned. |
-| `docs/links.json` | Generated nightly by `scripts/build_links.py`. Never hand-edit. |
+| `docs/links.json` | Generated nightly by `scripts/build_links.py`. `checked_at` is its last good check, `generated_at` the last time a title changed. Never hand-edit. |
 | `docs/index.html` | The hub: every site, and a finder that shows where a title is across the family. |
 
 ```bash
 npm test             # family.js (node --test, files found by pattern)
 python -m pytest     # build_links.py
-python scripts/build_links.py --brain <data.json path or URL> --planner <prices.json path or URL>
+python scripts/build_links.py --brain <data.json path or URL>
 ```
 
 ## Adding a site to the family

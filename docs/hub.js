@@ -281,15 +281,16 @@
   function renderFreshness() {
     const el = document.getElementById("freshness");
     const now = new Date();
+    const checked = S.links && S.links.checked_at;    // the last good build; generated_at only moves when a title does
     const rows = HubCore.freshness(now, [
       { name: "Brain nightly run", at: S.heartbeat && S.heartbeat.last_run, maxDays: 2, loading: loading("heartbeat", S.heartbeat) },
       { name: "Brain data", at: S.data && S.data.generated_at, maxDays: 8, loading: loading("brain", S.data) },
-      { name: "Family index", at: S.links && S.links.generated_at, maxDays: 2, loading: loading("links", S.links) },
+      { name: checked ? "Family index checked" : "Family index", at: checked || (S.links && S.links.generated_at), maxDays: 2, old: "so newer titles may be missing", loading: loading("links", S.links) },
       { name: "Planner prices", at: S.prices && S.prices.as_of, maxDays: 45, loading: loading("prices", S.prices) },
     ]);
     el.replaceChildren(h("span", { class: "fam-dim" }, "Data: "), ...rows.map(r =>
       h("span", { class: "hub-fresh" + (r.stale ? " stale" : ""), title: r.at ? r.at.toLocaleString() : r.loading ? "Loading" : "Didn't load" },
-        `${r.name} ${r.loading ? "loading…" : r.missing ? "didn't load" : HubCore.ageLabel(r.days)}`)));
+        `${r.name} ${r.loading ? "loading…" : r.missing ? "didn't load" : HubCore.ageLabel(r.days)}${r.stale && r.old ? `, ${r.old}` : ""}`)));
   }
 
   // A heading and its radar items, or nothing when there are none.

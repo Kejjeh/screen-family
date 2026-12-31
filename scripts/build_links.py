@@ -3,15 +3,13 @@
 Reads each live member's published data and writes one entry per title that
 at least one member knows, keyed "kind:tmdbId", with a short label per site:
 
-    {"version": 1, "generated_at": "...",
-     "titles": {"movie:550": {"brain": "You loved it", "planner": "On Netflix"}}}
+    {"version": 1, "generated_at": "...", "checked_at": "...",
+     "titles": {"movie:550": {"brain": "You loved it"}}}
 
 Sources (paths or https URLs):
-  --brain    the brain site's data.json (titles with kind, tmdb_id, seen, status,
-             providers)
-  --planner  stream-planner's prices.json (the services in its scope); the
-             planner's label is which of those services streams an unseen title,
-             read from the brain's providers
+  --brain    the brain site's data.json (titles with kind, tmdb_id, seen, status)
+  --planner  accepted and never read: the nightly workflow still passes it. The
+             index carries no streaming labels since 2026-12-29
   --slice    SITE=SRC, repeatable: a member's own family-slice.json,
              {"version": 1, "site": SITE, "titles": {key: label}}
 
@@ -20,18 +18,20 @@ Find box (about 70 KB compressed, so no site has to load the brain's whole data.
 to search): {"version": 1, "titles": [["movie:550", "Fight Club", 1999]]}.
 
 Fails loud (exit 1, nothing written) when any source is missing, empty or
-malformed, when the brain lists a title twice, or when no unseen title
-streams on any planner service: a partial index never passes as a complete
-one. Writes only when the titles changed, so a nightly run with nothing new
-makes no commit.
+malformed, or when the brain lists a title twice: a partial index never
+passes as a complete one. `generated_at` is when the titles last changed and
+`checked_at` the last good build, so an index that nobody checks any more
+says how old it is. A failed build leaves both as they were.
 
-    python scripts/build_links.py --brain URL --planner URL [--slice prices=URL]
+    python scripts/build_links.py --brain URL [--slice prices=URL]
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -107,52 +107,6 @@ def brain_slice(titles: list[dict]) -> dict[str, str]:
     return out
 
 
-def planner_services(prices) -> list[tuple[str, set[str]]]:
-    """(name, every name the brain's providers may use for it), in prices.json order."""
-    services = prices.get("services") if isinstance(prices, dict) else None
-    if not isinstance(services, list) or not services:
-        raise SourceError("planner prices.json lists no services")
-    out = []
-    for s in services:
-        name = s.get("name") if isinstance(s, dict) else None
-        if not isinstance(name, str) or not name:
-            raise SourceError("planner prices.json has a service without a name")
-        aliases = s.get("aliases") or []
-        if not isinstance(aliases, list) or not all(isinstance(a, str) and a for a in aliases):
-            raise SourceError(f"planner prices.json: {name} has bad aliases")
-        out.append((name, {name, *aliases}))
-    return out
-
-
-def providers_of(t: dict) -> list[str]:
-    """The services a title streams on; [] when the brain lists none."""
-    providers = t.get("providers")
-    if providers is None:
-        return []
-    if not isinstance(providers, list) or not all(isinstance(p, str) and p for p in providers):
-        raise SourceError(f"{key_of(t)}: providers is not a list of service names")
-    return providers
-
-
-def planner_label(providers: list[str], scope: list[tuple[str, set[str]]]) -> str | None:
-    have = set(providers)
-    on = [name for name, names in scope if names & have]
-    if not on:
-        return None
-    return f"On {on[0]}" + (f" +{len(on) - 1}" if len(on) > 1 else "")
-
-
-def planner_slice(titles: list[dict], scope: list[tuple[str, set[str]]]) -> dict[str, str]:
-    out = {}
-    for t in titles:
-        if t.get("seen"):
-            continue
-        label = planner_label(providers_of(t), scope)
-        if label:
-            out[key_of(t)] = label
-    return out
-
-
 def member_slice(site: str, data) -> dict[str, str]:
     if not isinstance(data, dict) or data.get("version") != VERSION or data.get("site") != site:
         raise SourceError(f"{site}: slice is not a version-{VERSION} slice for {site!r}")
@@ -191,39 +145,34 @@ def names_of(titles: list[dict]) -> list[list]:
     return out
 
 
-def build(brain_src: str, planner_src: str, slice_srcs: dict[str, str]) -> dict:
+def build(brain_src: str, slice_srcs: dict[str, str]) -> dict:
     sites = json.loads(SITES.read_text(encoding="utf-8"))
     order = sites["order"]
     for site in slice_srcs:
         if site not in sites["sites"] or site in ("hub", "brain", "planner"):
             raise SourceError(f"--slice {site}: not a member that publishes its own slice")
     titles = brain_titles(read_json(brain_src))
-    scope = planner_services(read_json(planner_src))
-    slices = {"brain": brain_slice(titles), "planner": planner_slice(titles, scope)}
+    slices = {"brain": brain_slice(titles)}
     for site, src in slice_srcs.items():
         slices[site] = member_slice(site, read_json(src))
-    index = {"version": VERSION, "titles": merge(slices, order), "names": names_of(titles)}
-    # No planner label at all means the two sites' service names no longer
-    # meet (a renamed field or service), not that nothing streams anywhere.
-    if not slices["planner"] and not all(t.get("seen") for t in titles):
-        raise SourceError("no unseen brain title streams on any planner service: "
-                          "the brain's providers or the planner's service names changed")
-    return index
+    return {"version": VERSION, "titles": merge(slices, order), "names": names_of(titles)}
 
 
-def write_if_changed(index: dict, out: Path = OUT) -> bool:
+def write_index(index: dict, out: Path, now: datetime | None = None) -> bool:
+    """Writes the index with the time of this check; True when its titles changed."""
+    checked = (now or datetime.now(timezone.utc)).replace(microsecond=0).isoformat()
+    generated = None
     if out.exists():
         try:
             old = json.loads(out.read_text(encoding="utf-8"))
             if old.get("version") == index["version"] and old.get("titles") == index["titles"]:
-                return False
-        except ValueError:
+                generated = old.get("generated_at")
+        except (ValueError, AttributeError):
             pass
-    doc = {"version": index["version"],
-           "generated_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
-           "titles": index["titles"]}
+    doc = {"version": index["version"], "generated_at": generated or checked,
+           "checked_at": checked, "titles": index["titles"]}
     out.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n", encoding="utf-8")
-    return True
+    return not generated
 
 
 def write_names_if_changed(names: list[list], out: Path = NAMES_OUT) -> bool:
@@ -243,7 +192,7 @@ def write_names_if_changed(names: list[list], out: Path = NAMES_OUT) -> bool:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--brain", required=True)
-    ap.add_argument("--planner", required=True)
+    ap.add_argument("--planner", help="accepted and never read")
     ap.add_argument("--slice", action="append", default=[], metavar="SITE=SRC")
     args = ap.parse_args(argv)
     slice_srcs = {}
@@ -254,17 +203,29 @@ def main(argv=None) -> int:
             return 2
         slice_srcs[site] = src
     try:
-        index = build(args.brain, args.planner, slice_srcs)
+        index = build(args.brain, slice_srcs)
     except SourceError as e:
         print(f"build_links: {e}. Nothing written.", file=sys.stderr)
         return 1
-    changed = write_if_changed(index)
-    names_changed = write_names_if_changed(index["names"])
+    # Both files are written beside the real ones and swapped in together, so a
+    # write that fails halfway leaves the old pair.
+    pairs = [(p, p.with_suffix(".tmp")) for p in (OUT, NAMES_OUT)]
+    try:
+        for real, tmp in pairs:
+            if real.exists():
+                shutil.copyfile(real, tmp)
+        changed = write_index(index, pairs[0][1])
+        names_changed = write_names_if_changed(index["names"], pairs[1][1])
+        for real, tmp in pairs:
+            os.replace(tmp, real)
+    finally:
+        for _, tmp in pairs:
+            tmp.unlink(missing_ok=True)
     counts = {}
     for entry in index["titles"].values():
         for site in entry:
             counts[site] = counts.get(site, 0) + 1
-    print(f"links.json: {len(index['titles'])} titles {counts}; {'written' if changed else 'unchanged'}; "
+    print(f"links.json: {len(index['titles'])} titles {counts}; {'written' if changed else 'unchanged, checked'}; "
           f"names.json: {len(index['names'])} names, {'written' if names_changed else 'unchanged'}")
     return 0
 
